@@ -229,7 +229,9 @@ final class PlayerViewController: UIViewController {
         case .upArrow:
             session.touch()
         case .menu:
-            if session.scrubTarget != nil {
+            if session.overlayJustExited {
+                break  // appui déjà traité : il a fermé le panneau (ou l'encart)
+            } else if session.scrubTarget != nil {
                 session.cancelScrub()
             } else if session.activeSkip != nil {
                 session.dismissSkip()

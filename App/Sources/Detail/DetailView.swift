@@ -12,6 +12,8 @@ struct DetailView: View {
     @FocusState private var playFocused: Bool
     /// Logo de titre lisible (reconnaissance de texte) ; sinon le titre en texte.
     @State private var logoReadable = true
+    /// Résumé complet affiché par-dessus la fiche.
+    @State private var showsFullSummary = false
 
     /// Boutons ronds : leur rôle s'affiche en légende quand ils ont le focus.
     private enum SecondaryAction: Hashable { case trailer, restart, library, watched }
@@ -145,11 +147,7 @@ struct DetailView: View {
             if detail.state == .loading && meta.description == nil {
                 ShimmerBlock().frame(width: 860, height: 100)
             } else if let description = meta.description {
-                Text(description)
-                    .font(.bodyLarge)
-                    .foregroundStyle(Theme.textSecondary)
-                    .lineLimit(3)
-                    .frame(maxWidth: 900, alignment: .leading)
+                summary(description)
             }
             actions.padding(.top, 6)
         }
@@ -160,6 +158,29 @@ struct DetailView: View {
         .padding(.trailing, 20)
         .padding(.top, 100)
         .focusGroup()
+    }
+
+    /// Résumé sur trois lignes. S'il est long, il devient sélectionnable (« Plus ») et ouvre le
+    /// texte complet. Comme les noms, seulement une fois « Lire » affiché, pour ne pas prendre le
+    /// focus initial.
+    @ViewBuilder private func summary(_ text: String) -> some View {
+        let short = Text(text)
+            .font(.bodyLarge)
+            .foregroundStyle(Theme.textSecondary)
+            .lineLimit(3)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: 900, alignment: .leading)
+        if text.count > 170, detail.targetVideoID != nil || !Platform.isTV {
+            Button { showsFullSummary = true } label: { short }
+                .buttonStyle(SummaryButtonStyle())
+                .accessibilityLabel(Text("Résumé"))
+                .accessibilityHint(Text("Afficher le résumé complet"))
+                .fullScreenCover(isPresented: $showsFullSummary) {
+                    FullSummaryView(title: meta.name, text: text) { showsFullSummary = false }
+                }
+        } else {
+            short
+        }
     }
 
     /// Noms cliquables vers leur filmographie (Wikidata), pour les fiches IMDb.
@@ -518,5 +539,71 @@ struct SagaRow: View {
         if let year = part.year { parts.append(String(year)) }
         if watched.contains(part.imdbID) { parts.append("vu") }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// Résumé de la fiche : discret au repos, encadré au focus, avec « PLUS » pour indiquer
+/// que le texte complet s'ouvre d'un clic.
+struct SummaryButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        SummaryBody(configuration: configuration)
+    }
+
+    private struct SummaryBody: View {
+        let configuration: ButtonStyleConfiguration
+        @Environment(\.isFocused) private var isFocused
+
+        var body: some View {
+            VStack(alignment: .trailing, spacing: 6) {
+                configuration.label
+                Text("PLUS")
+                    .font(.manrope(16, .heavy))
+                    .tracking(1.6)
+                    .foregroundStyle(isFocused ? Theme.textPrimary : Theme.textTertiary)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 12)
+            .background(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(Color.white.opacity(isFocused ? 0.16 : 0))
+            )
+            .padding(.horizontal, -18)
+            .scaleEffect(isFocused ? 1.02 : 1)
+            .animation(.easeOut(duration: 0.18), value: isFocused)
+        }
+    }
+}
+
+/// Résumé complet, en plein écran par-dessus la fiche ; Menu (ou « Fermer ») revient à la fiche.
+struct FullSummaryView: View {
+    let title: String
+    let text: String
+    let close: () -> Void
+
+    var body: some View {
+        ZStack {
+            Rectangle().fill(.ultraThinMaterial).ignoresSafeArea()
+            Color.black.opacity(0.55).ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 30) {
+                Text(title)
+                    .font(.manrope(48, .heavy))
+                    .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(2)
+                ScrollView(.vertical) {
+                    Text(text)
+                        .font(.manrope(30, .medium))
+                        .lineSpacing(8)
+                        .foregroundStyle(Theme.textSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 620)
+                Button("Fermer", action: close)
+                    .buttonStyle(PillButtonStyle(prominent: true))
+            }
+            .frame(maxWidth: 1300, alignment: .leading)
+            .padding(80)
+        }
+        .onBackCommand(perform: close)
+        .tvCanvas()
     }
 }

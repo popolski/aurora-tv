@@ -660,7 +660,19 @@ final class PlayerSession {
 
     /// Menu dans une surcouche SwiftUI : ferme le panneau ou l'encart et revient
     /// au film ; sur un écran d'erreur ou de fin, ferme le lecteur.
+    /// Dernière fermeture d'une surcouche par Menu. Un même appui sur Menu peut arriver deux
+    /// fois (commande de sortie SwiftUI, puis le contrôleur UIKit) : sans ce repère, le second
+    /// passage, ne voyant plus de panneau ouvert, fermait le film (constaté sur l'appareil).
+    @ObservationIgnored private var lastOverlayExit: Date?
+
+    /// Une surcouche vient d'être fermée par Menu : l'appui en cours ne doit rien faire d'autre.
+    var overlayJustExited: Bool {
+        lastOverlayExit.map { Date().timeIntervalSince($0) < 0.6 } ?? false
+    }
+
     func handleOverlayExit() {
+        if overlayJustExited { return }
+        lastOverlayExit = Date()
         if stillWatchingPrompt {
             dismissStillWatching()
         } else if panel != nil {

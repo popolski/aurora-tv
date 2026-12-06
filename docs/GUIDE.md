@@ -124,7 +124,8 @@ Astuce : appui long sur une carte de « Continuer à regarder » pour la retirer
 
 - **Informations** : type, année, durée, note IMDb encadrée, puce « Au cinéma » si le film est
   récent, notes **Rotten Tomatoes** et **Metacritic** (d'après Wikidata, quand elles existent),
-  groupes **Genres**, **Réalisation**, **Avec**, résumé.
+  groupes **Genres**, **Réalisation**, **Avec**, résumé ; un résumé long se termine par « PLUS » :
+  sélectionnez-le pour lire le texte complet (Menu pour revenir).
 - **Saga** : si le film fait partie d'une série de films (Wikidata, sinon « collection » TMDB
   via le service du NAS), une rangée « Saga » sous
   les boutons montre toutes les œuvres dans l'ordre (rang de la saga, sinon date), la fiche
