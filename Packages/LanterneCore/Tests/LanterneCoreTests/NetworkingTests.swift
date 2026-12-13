@@ -65,6 +65,17 @@ struct AddonClientTests {
         #expect(http.requestCount == 0)
     }
 
+    @Test func notFoundStreamsAreEmptyNotErrors() async throws {
+        // Ex. AfterCredits : 404 quand il n'a rien pour ce film.
+        let http = MockHTTPClient { req in HTTPResponse(status: 404, data: Data(), url: req.url) }
+        let client = AddonClient(http: http)
+        let addon = makeAddon(id: "sparse", host: "s.example.com", resources: [.init(name: "stream"), .init(name: "subtitles")])
+        #expect(try await client.streams(addon, type: "movie", id: "tt1").isEmpty)
+        #expect(try await client.subtitles(addon, type: "movie", id: "tt1").isEmpty)
+        let failing = AddonClient(http: MockHTTPClient { req in HTTPResponse(status: 500, data: Data(), url: req.url) })
+        await #expect(throws: AddonError.network(.httpStatus(500))) { _ = try await failing.streams(addon, type: "movie", id: "tt1") }
+    }
+
     @Test func deadlineCancelsSlowOperations() async {
         let start = Date()
         await #expect(throws: NetworkError.timeout) {

@@ -22,7 +22,8 @@ final class RemoteCatcherView: UIView {
 /// - touches ⏪/⏩ d'une télécommande de TV : voir `RemoteCommands` ;
 /// - balayage horizontal : déplacement dans la vidéo, validé par un clic ;
 /// - bas : panneau Audio / Sous-titres / Sources / Infos ; haut : affiche l'interface ;
-/// - Menu : annule le déplacement, masque l'interface, puis ferme le lecteur.
+/// - Menu : ferme le panneau, annule le déplacement, masque le bandeau (même en pause),
+///   puis ferme le lecteur.
 final class PlayerViewController: UIViewController {
     let session: PlayerSession
     private let root = UIView()
@@ -235,7 +236,10 @@ final class PlayerViewController: UIViewController {
                 session.cancelScrub()
             } else if session.activeSkip != nil {
                 session.dismissSkip()
-            } else if session.chromeVisible && session.snapshot.phase == .playing {
+            } else if session.chromeVisible && session.status == .active {
+                // Bandeau affiché : Menu le masque, que la vidéo soit en lecture, en pause ou en
+                // train de se remplir (changement de piste audio). Auparavant, hors lecture, Menu
+                // fermait directement le film (constaté après un changement de piste, builds 102-103).
                 session.chromeVisible = false
             } else {
                 session.close()

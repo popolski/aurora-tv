@@ -689,6 +689,7 @@ private struct InfoPanel: View {
                     infoLine("Audio", t.audioCodecs.isEmpty ? nil : t.audioCodecs.map(\.label).joined(separator: ", "))
                     infoLine("Taille", t.sizeLabel)
                     infoLine("Addon", session.context.source?.addonName)
+                    infoLine("Débrideur", t.debrid?.label)
                 } else {
                     Text("Média de test local").font(.meta).foregroundStyle(Theme.textTertiary)
                 }

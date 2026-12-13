@@ -139,7 +139,8 @@ public struct AddonClient: Sendable {
 
     public func streams(_ addon: AddonDescriptor, type: String, id: String) async throws -> [StreamItem] {
         guard addon.manifest.supports(resource: "stream", type: type, id: id) else { throw AddonError.resourceNotSupported }
-        let data = try await fetch(.stream(type: type, id: id), addon: addon, ttl: ttl.stream, maxBytes: 4 * 1024 * 1024)
+        guard let data = try await fetchOrNotFound(.stream(type: type, id: id), addon: addon, ttl: ttl.stream,
+                                                   maxBytes: 4 * 1024 * 1024) else { return [] }
         do {
             return try JSONDecoder().decode(StreamsResponse.self, from: data).streams
         } catch {
@@ -149,7 +150,8 @@ public struct AddonClient: Sendable {
 
     public func subtitles(_ addon: AddonDescriptor, type: String, id: String, extra: [ExtraValue] = []) async throws -> [SubtitleItem] {
         guard addon.manifest.supports(resource: "subtitles", type: type, id: id) else { throw AddonError.resourceNotSupported }
-        let data = try await fetch(.subtitles(type: type, id: id, extra: extra), addon: addon, ttl: ttl.subtitles, maxBytes: 2 * 1024 * 1024)
+        guard let data = try await fetchOrNotFound(.subtitles(type: type, id: id, extra: extra), addon: addon,
+                                                   ttl: ttl.subtitles, maxBytes: 2 * 1024 * 1024) else { return [] }
         do {
             return try JSONDecoder().decode(SubtitlesResponse.self, from: data).subtitles.map {
                 var s = $0
@@ -164,6 +166,17 @@ public struct AddonClient: Sendable {
     public func clearCache() async { await cache.removeAll() }
 
     // MARK: Transport
+
+    /// Flux et sous-titres : beaucoup d'addons répondent 404 quand ils n'ont rien pour ce titre
+    /// (au lieu d'une liste vide). C'est « aucun résultat », pas une panne de l'addon.
+    private func fetchOrNotFound(_ request: ResourceRequest, addon: AddonDescriptor, ttl: TimeInterval,
+                                 maxBytes: Int) async throws -> Data? {
+        do {
+            return try await fetch(request, addon: addon, ttl: ttl, maxBytes: maxBytes)
+        } catch AddonError.network(.httpStatus(404)) {
+            return nil
+        }
+    }
 
     private func fetch(_ request: ResourceRequest, addon: AddonDescriptor, ttl: TimeInterval, maxBytes: Int) async throws -> Data {
         let url: URL

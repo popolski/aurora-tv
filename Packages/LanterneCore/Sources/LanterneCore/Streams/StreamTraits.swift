@@ -169,6 +169,8 @@ public struct StreamTraits: Sendable, Hashable, Codable {
     public var seeders: Int?
     /// Lien annoncé « en cache » chez un service de débridage (« [RD+] », « ⚡ »).
     public var debridCached: Bool = false
+    /// Service de débridage qui fournit le lien (étiquette « [AD+] », nom, ou adresse).
+    public var debrid: DebridService?
 
     public init() {}
 
@@ -261,6 +263,7 @@ public enum StreamTraitsParser {
 
     public static func parse(_ stream: StreamItem) -> StreamTraits {
         var t = parse(text: stream.announcedText)
+        if t.debrid == nil, case .url(let url) = stream.source { t.debrid = DebridService.detect(url: url) }
         if let size = stream.behaviorHints.videoSize {
             t.sizeBytes = size
             t.sizeFromHints = true
@@ -362,6 +365,7 @@ public enum StreamTraitsParser {
         }
         if let s = firstGroup("seeders", text) { t.seeders = Int(s) }
         t.debridCached = has("cached", text)
+        t.debrid = DebridService.detect(text: text)
 
         // Conteneur depuis une extension présente dans le texte (nom de fichier).
         for line in text.split(separator: "\n") {
@@ -370,5 +374,98 @@ public enum StreamTraitsParser {
             if c != .unknown { t.container = c; break }
         }
         return t
+    }
+}
+
+/// Service de débridage (AllDebrid, TorBox…) qui fournit un lien.
+public enum DebridService: String, Sendable, Hashable, Codable, CaseIterable {
+    case allDebrid, realDebrid, torBox, premiumize, debridLink, easyDebrid, offcloud
+
+    public var label: String {
+        switch self {
+        case .allDebrid: "AllDebrid"
+        case .realDebrid: "Real-Debrid"
+        case .torBox: "TorBox"
+        case .premiumize: "Premiumize"
+        case .debridLink: "Debrid-Link"
+        case .easyDebrid: "EasyDebrid"
+        case .offcloud: "Offcloud"
+        }
+    }
+
+    /// Abréviations des étiquettes d'addons (« [AD+] », « [TB download] », « AD⚡ »).
+    private var tag: String {
+        switch self {
+        case .allDebrid: "ad"
+        case .realDebrid: "rd"
+        case .torBox: "tb"
+        case .premiumize: "pm"
+        case .debridLink: "dl"
+        case .easyDebrid: "ed"
+        case .offcloud: "oc"
+        }
+    }
+
+    /// Noms écrits en toutes lettres, et segments d'adresse (« /resolve/alldebrid/… »).
+    private var names: [String] {
+        switch self {
+        case .allDebrid: ["alldebrid", "all-debrid"]
+        case .realDebrid: ["realdebrid", "real-debrid"]
+        case .torBox: ["torbox"]
+        case .premiumize: ["premiumize"]
+        case .debridLink: ["debridlink", "debrid-link"]
+        case .easyDebrid: ["easydebrid"]
+        case .offcloud: ["offcloud"]
+        }
+    }
+
+    /// Hôtes des services (lien direct de téléchargement).
+    private var hosts: [String] {
+        switch self {
+        case .allDebrid: ["alldebrid.com", "alld.io"]
+        case .realDebrid: ["real-debrid.com"]
+        case .torBox: ["torbox.app"]
+        case .premiumize: ["premiumize.me"]
+        case .debridLink: ["debrid-link.com", "debrid-link.fr"]
+        case .easyDebrid: ["easydebrid.com"]
+        case .offcloud: ["offcloud.com"]
+        }
+    }
+
+    private static func regex(_ pattern: String) -> NSRegularExpression {
+        // swiftlint:disable:next force_try
+        try! NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
+    }
+
+    private static let tagPatterns: [(DebridService, NSRegularExpression)] = allCases.map { service in
+        // « [AD+] », « [AD] », « [AD download] », « [AD⚡] », « AD+ », « AD⚡ » : abréviation isolée.
+        let bracket = "\\[\(service.tag)(\\+|⚡|\\s[^\\]]*)?\\]"
+        let loose = "(?<![\\p{L}0-9])\(service.tag)(\\+|⚡)"
+        return (service, regex("\(bracket)|\(loose)"))
+    }
+
+    private static let namePatterns: [(DebridService, NSRegularExpression)] = allCases.map { service in
+        let alternatives = service.names.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|")
+        return (service, regex("(?<![\\p{L}0-9])(\(alternatives))(?![\\p{L}0-9])"))
+    }
+
+    /// D'après le texte annoncé par l'addon (nom, description).
+    public static func detect(text: String) -> DebridService? {
+        let range = NSRange(text.startIndex..., in: text)
+        for (service, r) in tagPatterns where r.firstMatch(in: text, options: [], range: range) != nil { return service }
+        for (service, r) in namePatterns where r.firstMatch(in: text, options: [], range: range) != nil { return service }
+        return nil
+    }
+
+    /// D'après l'adresse du lien : hôte du service, ou segment de chemin (Frenchio :
+    /// « /resolve/alldebrid/<hash> » ; Torrentio : « /torbox/<clé>/… »).
+    public static func detect(url: URL) -> DebridService? {
+        let host = url.host?.lowercased() ?? ""
+        for service in allCases where service.hosts.contains(where: { host == $0 || host.hasSuffix("." + $0) }) {
+            return service
+        }
+        let segments = url.pathComponents.map { $0.lowercased() }
+        for service in allCases where segments.contains(where: service.names.contains) { return service }
+        return nil
     }
 }

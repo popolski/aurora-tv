@@ -195,3 +195,39 @@ struct SourceRankerTests {
         #expect(s.subtitle == "Ligne 2 · Ligne 3")
     }
 }
+
+@Suite("Service de débridage d'une source")
+struct DebridServiceTests {
+    @Test func detectsAddonTags() {
+        #expect(DebridService.detect(text: "[RD+] Torrentio\n4k") == .realDebrid)
+        #expect(DebridService.detect(text: "[AD download] Comet") == .allDebrid)
+        #expect(DebridService.detect(text: "MediaFusion TB⚡ 1080p") == .torBox)
+        #expect(DebridService.detect(text: "[PM] Movie.2026.1080p") == .premiumize)
+        #expect(DebridService.detect(text: "3 sources trouvées, aucune prête chez TorBox") == .torBox)
+        #expect(DebridService.detect(text: "Real-Debrid · 2160p") == .realDebrid)
+    }
+
+    @Test func ignoresOrdinaryText() {
+        #expect(DebridService.detect(text: "Movie.2026.MULTi.VFF.1080p.WEB-DL.x264.DDP5.1") == nil)
+        #expect(DebridService.detect(text: "Road.Trip.2026.1080p.AMZN.WEB-DL") == nil)
+        #expect(DebridService.detect(text: "⚡ Les Évadés\nFrenchio") == nil)
+    }
+
+    @Test func detectsFromURL() {
+        let frenchio = URL(string: "https://nas.example/eyJhbGxkZWJyaWQiOiJ4In0/resolve/alldebrid/0123abcd?type=movie")!
+        #expect(DebridService.detect(url: frenchio) == .allDebrid)
+        let torrentio = URL(string: "https://torrentio.example/torbox/KEY/0123abcd/null/0/film.mkv")!
+        #expect(DebridService.detect(url: torrentio) == .torBox)
+        let direct = URL(string: "https://abc123.download.real-debrid.com/d/XYZ/film.mkv")!
+        #expect(DebridService.detect(url: direct) == .realDebrid)
+        #expect(DebridService.detect(url: URL(string: "https://example.com/film.mkv")!) == nil)
+    }
+
+    @Test func traitsCombineTextAndURL() {
+        let stream = StreamItem(source: .url(URL(string: "https://nas.example/cfg/resolve/torbox/0123abcd")!),
+                                name: "Frenchio\n🐝 YGG", description: "⚡ Film\nFilm.2026.1080p.mkv")
+        let t = StreamTraitsParser.parse(stream)
+        #expect(t.debrid == .torBox)
+        #expect(t.debridCached)
+    }
+}

@@ -169,6 +169,12 @@ Astuce : appui long sur une carte de « Continuer à regarder » pour la retirer
   origine, « En cache » (débridage), nombre de pairs ; **Recommandée** sur la meilleure,
   **Déjà utilisée** sur celle choisie la dernière fois ; et une estimation de lisibilité
   (native, moteur FFmpeg, via le serveur de streaming, non lisible).
+- **Débrideur** : sous le nom de l'addon, le service qui fournit le lien (AllDebrid, TorBox,
+  Real-Debrid…), en vert s'il l'annonce en cache. Déduit de l'étiquette de l'addon (« [AD+] »,
+  « TorBox »…) ou de l'adresse du lien (Frenchio : « /resolve/alldebrid/… »). Aussi dans
+  Informations, pendant la lecture.
+- Un addon qui répond « 404 » n'a simplement rien pour ce titre : il est compté à 0 source,
+  sans message d'erreur.
 - Le focus arrive sur la première source : **OK** lance la lecture.
 - Option : lancer automatiquement la meilleure source (Réglages › Sources).
 
@@ -185,7 +191,7 @@ Astuce : appui long sur une carte de « Continuer à regarder » pour la retirer
 | Passer l'intro, le résumé | **OK** quand le bouton « Passer l'intro » est affiché ; Menu pour regarder |
 | Audio, sous-titres, sources, infos | flèche ou balayage **vers le bas** |
 | Afficher l'interface | flèche vers le haut |
-| Fermer | **Menu** (ferme d'abord le panneau, puis l'interface, puis le lecteur) |
+| Fermer | **Menu** (ferme d'abord le panneau, puis le bandeau, même en pause, puis le lecteur) |
 | Annuler la mise en veille | n'importe quelle touche pendant le fondu « Bonne nuit » |
 
 - Les touches **⏪ / ⏩** d'une télécommande de téléviseur (HDMI-CEC) ou de l'iPhone

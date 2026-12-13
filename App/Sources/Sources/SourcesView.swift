@@ -183,6 +183,11 @@ struct SourceRow: View {
 
     private var t: StreamTraits { source.traits }
 
+    /// Addon, et service de débridage qui fournit le lien s'il est connu (« Frenchio · AllDebrid »).
+    private var origin: String {
+        [source.addonName, t.debrid?.label].compactMap { $0 }.joined(separator: " · ")
+    }
+
     var body: some View {
         if compact { compactBody } else { fullBody }
     }
@@ -201,7 +206,7 @@ struct SourceRow: View {
                 }
                 badges
                 HStack(spacing: 10) {
-                    Text(source.addonName).font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.textTertiary).lineLimit(1)
+                    Text(origin).font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.textTertiary).lineLimit(1)
                     playabilityLabel
                 }
             }
@@ -231,6 +236,12 @@ struct SourceRow: View {
             Spacer(minLength: 20)
             VStack(alignment: .trailing, spacing: 8) {
                 Text(source.addonName).font(.system(size: 21, weight: .medium)).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                if let debrid = t.debrid {
+                    Label(debrid.label, systemImage: "bolt.fill")
+                        .font(.system(size: 19, weight: .bold))
+                        .foregroundStyle(t.debridCached ? Theme.success : Theme.textSecondary)
+                        .lineLimit(1)
+                }
                 playabilityLabel
             }
             .frame(maxWidth: 300, alignment: .trailing)
