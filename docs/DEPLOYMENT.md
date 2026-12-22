@@ -62,6 +62,10 @@ Mise en place, une fois :
 4. *Webhooks* : créer le webhook (bouton dans la barre latérale) pour que chaque envoi sur
    `main` lance un build ; sinon, *Start new build* à la main.
 
+**Jeton expiré.** Le build s'arrête dès la première étape (« Jeton GitHub ») au lieu de compiler
+pour rien. Créer un nouveau jeton (étape 1), remplacer la valeur de `GITHUB_TOKEN` (étape 3),
+puis *Start new build* sur `main`.
+
 ## Mises à jour suivies par atvloadly
 
 Chaque build de `main` publie une Release `build-NN` (non « prerelease ») contenant

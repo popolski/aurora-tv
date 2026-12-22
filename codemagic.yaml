@@ -30,6 +30,18 @@ workflows:
           source: true
       cancel_previous_builds: true
     scripts:
+      - name: Jeton GitHub
+        script: |
+          # Vérifié d'abord : inutile de compiler 15 minutes si rien ne peut être publié.
+          if [ -z "$GITHUB_TOKEN" ]; then
+            echo "GITHUB_TOKEN absent (groupe « github » de Codemagic)."
+            exit 1
+          fi
+          if ! GH_TOKEN="$GITHUB_TOKEN" gh api repos/popolski/aurora-tv --silent; then
+            echo "Jeton GitHub refusé (expiré ?) : en créer un nouveau, voir docs/DEPLOYMENT.md."
+            exit 1
+          fi
+
       - name: Version
         script: |
           AURORA_BUILD=$((BUILD_NUMBER + 100))
@@ -91,10 +103,8 @@ workflows:
 
       - name: Release GitHub (suivie par atvloadly)
         script: |
-          if [ -z "$GITHUB_TOKEN" ]; then
-            echo "GITHUB_TOKEN absent (groupe « github » de Codemagic) : pas de Release publiée."
-            exit 1
-          fi
+          # Sans « set -e », un échec de publication passait pour un succès (build 105).
+          set -euo pipefail
           export GH_TOKEN="$GITHUB_TOKEN"
           TAG="build-$AURORA_BUILD"
           cat > notes.md <<NOTES
