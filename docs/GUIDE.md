@@ -173,6 +173,10 @@ Astuce : appui long sur une carte de « Continuer à regarder » pour la retirer
   Real-Debrid…), en vert s'il l'annonce en cache. Déduit de l'étiquette de l'addon (« [AD+] »,
   « TorBox »…) ou de l'adresse du lien (Frenchio : « /resolve/alldebrid/… »). Aussi dans
   Informations, pendant la lecture.
+- **Hors cache** : l'addon annonce que le débrideur doit d'abord télécharger le fichier
+  (« [AD download] », « [TB⬇️] »). À langue égale, ces liens passent après ceux qui démarrent
+  tout de suite, et la lecture automatique les évite. Un lien sans étiquette n'est pas
+  concerné ; en tri « ordre des addons », l'ordre reste celui de l'addon.
 - Un addon qui répond « 404 » n'a simplement rien pour ce titre : il est compté à 0 source,
   sans message d'erreur.
 - Le focus arrive sur la première source : **OK** lance la lecture.
@@ -191,12 +195,16 @@ Astuce : appui long sur une carte de « Continuer à regarder » pour la retirer
 | Passer l'intro, le résumé | **OK** quand le bouton « Passer l'intro » est affiché ; Menu pour regarder |
 | Audio, sous-titres, sources, infos | flèche ou balayage **vers le bas** |
 | Afficher l'interface | flèche vers le haut |
-| Fermer | **Menu** (ferme d'abord le panneau, puis le bandeau, même en pause, puis le lecteur) |
+| Fermer | **Menu** (ferme d'abord le panneau, puis le bandeau, même en pause, puis le lecteur). Le bandeau reste quelques secondes après la fermeture d'un panneau |
 | Annuler la mise en veille | n'importe quelle touche pendant le fondu « Bonne nuit » |
 
 - Les touches **⏪ / ⏩** d'une télécommande de téléviseur (HDMI-CEC) ou de l'iPhone
   fonctionnent aussi (appui simple : saut ; maintenu : défilement accéléré).
 - La barre indique le temps restant et **l'heure de fin** (« Fin à 22:47 »).
+- **Source qui ne s'ouvre pas** : Aurora en essaie jusqu'à deux autres, toute seule, dans
+  l'ordre de la liste. Elle ne passe jamais du français à une autre langue, évite les liens
+  hors cache et change de débrideur après deux échecs chez le même (abonnement expiré…).
+  Une fois le film commencé, elle ne change plus rien sans vous.
 - **Épisode suivant** : un encart apparaît pendant le générique (au début du générique s'il est
   connu, sinon 60 s avant la fin, réglable), avec un compte à rebours si la lecture
   automatique est activée. Les sources de l'épisode suivant sont **cherchées pendant le
@@ -327,7 +335,7 @@ bande-annonce avec ce build d'Aurora.
 | atvloadly reste à « 100 % » | vérifier la version dans Réglages › À propos ; sinon ouvrir une autre app sur l'Apple TV et relancer |
 | Le carrousel n'apparaît pas | ouvrir Aurora une fois, puis redémarrer l'Apple TV ; Aurora doit être dans la première rangée |
 | Pas de bande-annonce | Réglages › Bandes-annonces › Tester la connexion ; si le service répond mais rien ne se charge, mettre à jour yt-dlp (changer `YTDLP_REFRESH` dans `compose.yaml` et reconstruire) |
-| Une source ne démarre pas | essayer une autre source (panneau Sources du lecteur), ou « Réessayer avec AVPlayer » |
+| Une source ne démarre pas | Aurora a déjà essayé jusqu'à deux autres sources ; en choisir une à la main (panneau Sources du lecteur), ou « Réessayer avec AVPlayer » |
 | Pas d'image, mais du son | écran « Aucune image » : la source n'est pas affichable ; en choisir une autre |
 | Addon auto-hébergé sur le NAS : les sources s'affichent mais aucune ne démarre | derrière le proxy inversé HTTPS de DSM, l'addon peut renvoyer des liens de lecture en `http://` (port 80 fermé) : vérifier le début des `"url"` de `…/stream/movie/tt0111161.json` ; s'ils sont en `http://`, configurer l'adresse publique de l'addon (selon l'addon : variable `PUBLIC_URL`, en-tête `X-Forwarded-Proto`). En réseau local sans HTTPS, installer l'addon dans Aurora (Réglages › Addons) avec son adresse `http://192.168.…` : les apps Stremio officielles refusent ces adresses |
 | Les torrents ne sont pas lisibles | configurer un serveur de streaming Stremio (Réglages › Lecteur) |

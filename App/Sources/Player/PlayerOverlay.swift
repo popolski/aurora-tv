@@ -62,7 +62,7 @@ struct PlayerOverlay: View {
         .animation(.linear(duration: 0.25), value: session.sleepFade)
         .ignoresSafeArea()
         // Menu dans la surcouche : revient au film (panneau, encart) au lieu de fermer le lecteur.
-        .onBackCommand { session.handleOverlayExit() }
+        .onBackCommand { session.handleBack(from: .overlay) }
         .tvCanvas()
     }
 
@@ -199,6 +199,9 @@ private struct StartingView: View {
         VStack(spacing: 26) {
             ProgressView().scaleEffect(1.8).tint(Theme.accent)
             Text(message).font(.sectionTitle).foregroundStyle(.white)
+            if let notice = session.fallbackNotice {
+                Text(notice).font(.meta).foregroundStyle(Theme.accent).multilineTextAlignment(.center)
+            }
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(PlaybackMilestone.allCases, id: \.self) { m in
                     let reached = session.milestones.reached[m] != nil

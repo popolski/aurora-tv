@@ -116,7 +116,7 @@ final class PlayerViewController: UIViewController {
         super.viewDidDisappear(animated)
         // Filet de sécurité : toute disparition du lecteur libère le moteur.
         if isBeingDismissed || isMovingFromParent || presentingViewController == nil {
-            session.close()
+            session.closeAfterDisappearing()
         }
     }
 
@@ -205,9 +205,7 @@ final class PlayerViewController: UIViewController {
             return
         }
         if session.needsInteractiveOverlay {
-            // Menu dans une surcouche : ferme le panneau/l'encart (retour au film),
-            // ou le lecteur sur un écran d'erreur/fin.
-            session.handleOverlayExit()
+            session.handleBack(from: .remote)
             updateFocusTarget()
             return
         }
@@ -230,20 +228,7 @@ final class PlayerViewController: UIViewController {
         case .upArrow:
             session.touch()
         case .menu:
-            if session.overlayJustExited {
-                break  // appui déjà traité : il a fermé le panneau (ou l'encart)
-            } else if session.scrubTarget != nil {
-                session.cancelScrub()
-            } else if session.activeSkip != nil {
-                session.dismissSkip()
-            } else if session.chromeVisible && session.status == .active {
-                // Bandeau affiché : Menu le masque, que la vidéo soit en lecture, en pause ou en
-                // train de se remplir (changement de piste audio). Auparavant, hors lecture, Menu
-                // fermait directement le film (constaté après un changement de piste, builds 102-103).
-                session.chromeVisible = false
-            } else {
-                session.close()
-            }
+            session.handleBack(from: .remote)
         default:
             break
         }

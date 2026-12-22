@@ -189,6 +189,36 @@ struct SourceRankerTests {
         #expect(SourceRanker(preferences: p).rank([b, a]).map(\.indexInAddon) == [7, 0])
     }
 
+    @Test func announcedUncachedComesAfterReadySourcesOfTheSameLanguage() {
+        let ranked = SourceRanker(preferences: SourcePreferences()).rank([
+            source("[AD download] Movie 2160p REMUX VFF", index: 0),
+            source("[AD+] Movie 1080p WEB-DL VFF", index: 1),
+            source("Movie 720p WEB-DL VFF", index: 2),
+        ])
+        #expect(ranked.map(\.indexInAddon) == [1, 2, 0], "un lien direct sans étiquette n'est pas pénalisé")
+    }
+
+    @Test func languageStillBeatsCache() {
+        var p = SourcePreferences()
+        p.language = .vf
+        let ranked = SourceRanker(preferences: p).rank([
+            source("[RD+] Movie 2160p WEB-DL ENG", index: 0),
+            source("[RD download] Movie 1080p WEB-DL VFF", index: 1),
+        ])
+        #expect(ranked.map(\.indexInAddon) == [1, 0])
+    }
+
+    @Test func automaticChoiceSkipsUncachedWithoutLosingFrench() {
+        var p = SourcePreferences()
+        p.language = .vf
+        let ranker = SourceRanker(preferences: p)
+        let uncachedVF = source("[RD download] Movie 2160p VFF", index: 0)
+        let cachedMulti = source("[RD+] Movie 1080p MULTi", index: 1)
+        let cachedEnglish = source("[RD+] Movie 2160p ENG", index: 2)
+        #expect(ranker.best([uncachedVF, cachedMulti, cachedEnglish])?.indexInAddon == 1)
+        #expect(ranker.best([uncachedVF, cachedEnglish])?.indexInAddon == 0, "pas de bascule en anglais")
+    }
+
     @Test func titleAndSubtitleSplitDescription() {
         let s = source("Ligne 1\nLigne 2\n\nLigne 3", index: 0)
         #expect(s.title == "Ligne 1")
@@ -202,6 +232,7 @@ struct DebridServiceTests {
         #expect(DebridService.detect(text: "[RD+] Torrentio\n4k") == .realDebrid)
         #expect(DebridService.detect(text: "[AD download] Comet") == .allDebrid)
         #expect(DebridService.detect(text: "MediaFusion TB⚡ 1080p") == .torBox)
+        #expect(DebridService.detect(text: "[TB⬇️] Comet 1080p") == .torBox)
         #expect(DebridService.detect(text: "[PM] Movie.2026.1080p") == .premiumize)
         #expect(DebridService.detect(text: "3 sources trouvées, aucune prête chez TorBox") == .torBox)
         #expect(DebridService.detect(text: "Real-Debrid · 2160p") == .realDebrid)

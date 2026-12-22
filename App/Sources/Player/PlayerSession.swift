@@ -26,6 +26,8 @@ final class PlayerSession {
     private(set) var milestones = PlaybackMilestoneTracker()
     private(set) var status: Status = .starting("Ouverture…")
     private(set) var engineName = ""
+    /// Essai automatique d'une autre source en cours (affiché pendant l'ouverture).
+    private(set) var fallbackNotice: String?
     private(set) var nextEpisode: MetaVideo?
     private(set) var nextCountdown: Int?
     /// Encart « Épisode suivant » affiché pendant le générique (avant la fin du fichier).
@@ -79,6 +81,11 @@ final class PlayerSession {
     /// Passages déjà sautés ou refusés (par début), pour ne pas reproposer le bouton.
     @ObservationIgnored private var skipHandled: Set<TimeInterval> = []
     @ObservationIgnored private var remoteCommands: RemoteCommands?
+    @ObservationIgnored private var backButton = PlayerBackButton()
+    @ObservationIgnored private var fallback: SourceFallback
+    /// Le moteur a accepté la source en cours : avant cela, son état (erreur, fin) peut encore
+    /// être celui de la source précédente.
+    @ObservationIgnored private var loadAccepted = false
     @ObservationIgnored private var tracksConfigured = false
     @ObservationIgnored private var userChoseSubtitle = false
     @ObservationIgnored private var externalAdded = false
@@ -99,6 +106,7 @@ final class PlayerSession {
         self.subtitleDelay = app.settings.languages.subtitleDelay
         self.languagePrefs = app.settings.languages
         self.stillWatching = StillWatchingCounter(limit: app.settings.playback.stillWatchingAfter)
+        self.fallback = SourceFallback(preferredAudioLanguage: app.settings.languages.preferredAudio)
         self.engine = Self.makeEngine(choice: app.settings.playback.engine)
         self.engineName = engine.displayName
     }
@@ -149,6 +157,7 @@ final class PlayerSession {
         auxTask?.cancel()
         milestones.reset()
         loggedMilestone = nil
+        loadAccepted = false
         tracksConfigured = false
         userChoseSubtitle = false
         externalAdded = false
@@ -174,7 +183,7 @@ final class PlayerSession {
         UIApplication.shared.isIdleTimerDisabled = true
 
         guard let request = makeRequest() else {
-            fail("Cette source ne peut pas être lue.")
+            sourceFailed("Cette source ne peut pas être lue.")
             return
         }
         milestones.mark(.sourceOpened, at: openedAt)
@@ -183,13 +192,15 @@ final class PlayerSession {
         loadTask = Task { [weak self] in
             do {
                 try await engine.load(request)
-                self?.log.info("chargement accepté par le moteur")
-                self?.afterLoad()
+                guard !Task.isCancelled, let self else { return }
+                self.loadAccepted = true
+                self.log.info("chargement accepté par le moteur")
+                self.afterLoad()
             } catch is CancellationError {
                 return
             } catch {
                 guard !Task.isCancelled else { return }
-                self?.fail((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+                self?.sourceFailed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
             }
         }
         if ticker == nil {
@@ -276,12 +287,17 @@ final class PlayerSession {
 
         switch s.phase {
         case .failed(let message):
-            if status != .failed(message) && !isFailed { fail(message) }
+            // Délai : un chargement qui échoue sans rendre la main doit tout de même être signalé.
+            if loadAccepted || now.timeIntervalSince(openedAt) > 5, !isFailed {
+                sourceFailed(message)
+                return
+            }
         case .ended:
-            handleEnded()
+            if loadAccepted { handleEnded() }
         default:
             if case .starting = status, milestones.highest.map({ $0 >= .playing }) == true {
                 status = .active
+                fallbackNotice = nil
                 rememberStream()
             } else if status == .noPicture, s.firstFrameReady {
                 status = .active
@@ -328,7 +344,7 @@ final class PlayerSession {
             log.error("aucune image après \(Int(elapsed)) s alors que l'horloge avance (position \(TimeFormat.clock(s.position)))")
             status = .noPicture
         } else if elapsed > 60, !s.dataReceived {
-            fail("La source ne répond pas (aucune donnée après 60 s).")
+            sourceFailed("La source ne répond pas (aucune donnée après 60 s).")
         } else {
             switch s.phase {
             case .loading: status = .starting(s.dataReceived ? "Analyse du média…" : "Connexion à la source…")
@@ -537,8 +553,25 @@ final class PlayerSession {
 
     // MARK: Erreurs, fin, épisode suivant
 
+    /// La source en cours a échoué. Si rien n'a encore été affiché, essaie la suivante ;
+    /// pendant le film, l'écran d'erreur laisse choisir.
+    private func sourceFailed(_ message: String) {
+        guard !closed else { return }
+        if case .starting = status, context.localTest == nil, let source = context.source,
+           let other = fallback.next(after: source, in: context.alternatives) {
+            log.warning("source en échec (\(source.addonName)) : \(message) ; essai automatique \(fallback.attempts)/\(SourceFallback.maxAttempts) → \(other.addonName)")
+            engine.stop()
+            context.source = other
+            fallbackNotice = "La source précédente ne s'ouvre pas : essai d'une autre (\(fallback.attempts) sur \(SourceFallback.maxAttempts))"
+            start()
+            return
+        }
+        fail(fallback.attempts > 0 ? "\(message)\n\(fallback.attempts + 1) sources ont été essayées." : message)
+    }
+
     private func fail(_ message: String) {
         guard !closed else { return }
+        fallbackNotice = nil
         status = .failed(message)
         chromeVisible = true
         log.error("échec de lecture : \(message) (jalon atteint : \(milestones.highest?.label ?? "aucun"))")
@@ -658,32 +691,31 @@ final class PlayerSession {
         onFocusContextChange?()
     }
 
-    /// Menu dans une surcouche SwiftUI : ferme le panneau ou l'encart et revient
-    /// au film ; sur un écran d'erreur ou de fin, ferme le lecteur.
-    /// Dernière fermeture d'une surcouche par Menu. Un même appui sur Menu peut arriver deux
-    /// fois (commande de sortie SwiftUI, puis le contrôleur UIKit) : sans ce repère, le second
-    /// passage, ne voyant plus de panneau ouvert, fermait le film (constaté sur l'appareil).
-    @ObservationIgnored private var lastOverlayExit: Date?
-
-    /// Une surcouche vient d'être fermée par Menu : l'appui en cours ne doit rien faire d'autre.
-    var overlayJustExited: Bool {
-        lastOverlayExit.map { Date().timeIntervalSince($0) < 0.6 } ?? false
-    }
-
-    func handleOverlayExit() {
-        if overlayJustExited { return }
-        lastOverlayExit = Date()
-        if stillWatchingPrompt {
-            dismissStillWatching()
-        } else if panel != nil {
+    /// Menu : règles dans `PlayerBackButton` (testées), quelle que soit la voie de l'appui.
+    func handleBack(from route: PlayerBackRoute) {
+        guard !closed else { return }
+        let screen: PlayerBackState.Screen = switch status {
+        case .starting: .starting
+        case .active: .playing
+        case .noPicture, .failed, .ended: .problem
+        }
+        let action = backButton.press(from: route, state: PlayerBackState(
+            screen: screen, stillWatchingPrompt: stillWatchingPrompt, panelOpen: panel != nil, upNextVisible: upNext != nil,
+            scrubbing: scrubTarget != nil, skipVisible: activeSkip != nil, chromeVisible: chromeVisible))
+        // Sert à comprendre une fermeture inattendue (Réglages › Diagnostics).
+        log.info("Menu (\(route.rawValue)) : \(action.rawValue)")
+        switch action {
+        case .none: break
+        case .dismissStillWatching: dismissStillWatching()
+        case .closePanel:
             panel = nil
-        } else if upNext != nil {
-            dismissUpNext()
-        } else {
-            switch status {
-            case .failed, .ended, .noPicture: close()
-            case .starting, .active: break
-            }
+            // Le bandeau reste quelques secondes : l'appui suivant le masque, sans fermer le film.
+            lastInteraction = Date()
+        case .dismissUpNext: dismissUpNext()
+        case .cancelScrub: cancelScrub()
+        case .dismissSkip: dismissSkip()
+        case .hideChrome: chromeVisible = false
+        case .closePlayer: close()
         }
     }
 
@@ -747,11 +779,9 @@ final class PlayerSession {
                 }
             }
             let ranker = SourceRanker(preferences: prefs.sources, preferredAudioLanguage: prefs.languages.preferredAudio)
-            let ranked = ranker.rank(found)
-            let sameGroup = binge.flatMap { group in
-                ranked.first { $0.stream.behaviorHints.bingeGroup == group && $0.playability.isPlayable }
-            }
-            return PreparedNext(choice: sameGroup ?? ranker.best(found), ranked: ranked, sameGroup: sameGroup != nil)
+            let choice = ranker.nextEpisodeChoice(found, bingeGroup: binge)
+            let sameGroup = binge != nil && choice?.stream.behaviorHints.bingeGroup == binge
+            return PreparedNext(choice: choice, ranked: ranker.rank(found), sameGroup: sameGroup)
         }
     }
 
@@ -804,6 +834,7 @@ final class PlayerSession {
             ctx.startPosition = nil
             ctx.alternatives = prepared.ranked
             self.context = ctx
+            self.resetFallback()
             self.start()
         }
     }
@@ -815,6 +846,8 @@ final class PlayerSession {
         ctx.source = source
         ctx.startPosition = snapshot.position > 5 ? snapshot.position : context.startPosition
         context = ctx
+        fallback.userActed()
+        fallbackNotice = nil
         log.info("changement de source → \(source.addonName)")
         start()
     }
@@ -829,11 +862,19 @@ final class PlayerSession {
         var ctx = context
         ctx.startPosition = snapshot.position > 5 ? snapshot.position : context.startPosition
         context = ctx
+        fallback.userActed()
         start()
     }
 
     func retry() {
+        fallback.userActed()
         start()
+    }
+
+    /// Nouvelle vidéo : aucun échec connu.
+    private func resetFallback() {
+        fallback = SourceFallback(preferredAudioLanguage: languages.preferredAudio)
+        fallbackNotice = nil
     }
 
     /// L'utilisateur choisit de continuer malgré l'absence d'image signalée.
@@ -1024,6 +1065,13 @@ final class PlayerSession {
     }
 
     // MARK: Fermeture
+
+    /// Le contrôleur a disparu sans que l'app l'ait demandé (tvOS).
+    func closeAfterDisappearing() {
+        guard !closed else { return }
+        log.warning("lecteur retiré de l'écran par le système")
+        close()
+    }
 
     /// Arrête tout et libère les ressources. Idempotent.
     func close() {

@@ -71,12 +71,29 @@ public struct SourceRanker: Sendable {
         return filtered.sorted { a, b in compare(a, b) }
     }
 
-    /// Meilleure source lisible pour la lecture automatique.
+    /// Meilleure source lisible pour la lecture automatique. Un lien annoncé hors cache n'est
+    /// retenu que si aucun lien prêt n'offre au moins la même langue.
     public func best(_ sources: [RankedSource]) -> RankedSource? {
-        rank(sources).first { s in
+        let candidates = rank(sources).filter { s in
             guard let playable = s.playability.playable else { return false }
             return playable.fit != .unlikely
         }
+        guard let top = candidates.first, top.traits.debridUncached else { return candidates.first }
+        let tier = top.traits.audioTier(preferred: preferredAudioLanguage)
+        return candidates.first {
+            !$0.traits.debridUncached && $0.traits.audioTier(preferred: preferredAudioLanguage) >= tier
+        } ?? top
+    }
+
+    /// Source de l'épisode suivant : même groupe que l'épisode en cours (comme Stremio) si
+    /// elle est prête, sinon la meilleure.
+    public func nextEpisodeChoice(_ sources: [RankedSource], bingeGroup: String?) -> RankedSource? {
+        let sameGroup = bingeGroup.flatMap { group in
+            rank(sources).first {
+                $0.stream.behaviorHints.bingeGroup == group && $0.playability.isPlayable && !$0.traits.debridUncached
+            }
+        }
+        return sameGroup ?? best(sources)
     }
 
     /// `true` si `a` doit précéder `b`.
@@ -105,6 +122,8 @@ public struct SourceRanker: Sendable {
         }
         // 5. Langue.
         k.append(languageScore(t))
+        // 6. À langue égale, un lien annoncé hors cache passe après ceux qui démarrent tout de suite.
+        k.append(t.debridUncached ? 0 : 1)
         // Mode « plus petite taille » : la taille prime sur tout le reste.
         if preferences.sortMode == .smallest {
             if let size = t.sizeBytes {
@@ -113,15 +132,15 @@ public struct SourceRanker: Sendable {
                 k.append(Int(Int32.min))
             }
         }
-        // 6. Résolution selon le mode.
+        // 7. Résolution selon le mode.
         k.append(resolutionScore(t.resolution))
-        // 7. HDR (à résolution égale), lien en cache, qualité de source.
+        // 8. HDR (à résolution égale), lien en cache, qualité de source.
         if preferences.sortMode != .smallest {
             k.append(t.hdr.isEmpty ? 0 : (t.hdr.contains(.dolbyVision) ? 2 : 1))
         }
         k.append(t.debridCached ? 1 : 0)
         k.append(t.sourceQuality.rawValue)
-        // 8. Taille (la plus grande d'abord, à qualité égale).
+        // 9. Taille (la plus grande d'abord, à qualité égale).
         if preferences.sortMode != .smallest {
             k.append(t.sizeBytes.map { Int(min($0 / 1_048_576, Int64(Int32.max))) } ?? 0)
         }

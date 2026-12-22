@@ -56,7 +56,8 @@ ne contient que la présentation, la navigation, l'intégration des moteurs et d
 - Lecteur : une vue transparente focalisable, sœur des surcouches, reçoit les appuis ; quand un panneau ou un écran
   d'erreur/fin est ouvert, `preferredFocusEnvironments` bascule vers la surcouche SwiftUI et le
   geste de balayage est désactivé. Menu ferme d'abord le panneau, puis masque l'interface, puis
-  ferme le lecteur. Appui long sur une affiche « Continuer » ou un épisode : menu contextuel
+  ferme le lecteur : règles dans `PlayerBackButton` (LanterneCore, testées), communes aux deux voies
+  par lesquelles tvOS livre l'appui. Appui long sur une affiche « Continuer » ou un épisode : menu contextuel
   (retirer, marquer vu/non vu).
 
 ## Cycle de vie du lecteur

@@ -2,7 +2,9 @@
 import io
 import json
 import re
+import sys
 import tempfile
+import threading
 import unittest
 import urllib.parse
 
@@ -107,6 +109,34 @@ class DiscoveryTests(unittest.TestCase):
         # Cache (même jour, même période) : aucun nouvel appel.
         self.finder.available("FR", 60, today=datetime.date(2026, 11, 14))
         self.assertEqual(len(self.fake.discover_queries), 1)
+
+    def test_concurrent_requests_do_not_break_the_cache(self):
+        # Le fichier était écrit pendant qu'une autre requête modifiait le cache :
+        # « dictionary changed size during iteration », et la requête échouait.
+        self.finder.imdb = {f"movie:{i}": f"tt{i:07d}" for i in range(3000)}
+        errors = []
+
+        def work(n):
+            try:
+                for i in range(40):
+                    self.finder._cached(f"reco:{n}:{i}", lambda: [{"imdb": "tt1"}])
+            except Exception as e:  # noqa: BLE001 (toute erreur compte)
+                errors.append(repr(e))
+
+        interval = sys.getswitchinterval()
+        sys.setswitchinterval(1e-5)
+        try:
+            threads = [threading.Thread(target=work, args=(n,)) for n in range(6)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+        finally:
+            sys.setswitchinterval(interval)
+        self.assertEqual(errors, [])
+        # Tout est sur le disque : rien n'est perdu au redémarrage.
+        again = discovery.Discovery(self.finder.loc, self.tmp.name, log=self.logs.append)
+        self.assertEqual(len(again.results), 240)
 
     def test_image_paths(self):
         self.assertEqual(discovery.image("/a.jpg", "w342"), "https://image.tmdb.org/t/p/w342/a.jpg")

@@ -169,12 +169,22 @@ public struct StreamTraits: Sendable, Hashable, Codable {
     public var seeders: Int?
     /// Lien annoncé « en cache » chez un service de débridage (« [RD+] », « ⚡ »).
     public var debridCached: Bool = false
+    /// Lien annoncé **hors cache** (« [RD download] », « [TB⬇️] ») : le service doit d'abord
+    /// télécharger le fichier. Un lien sans étiquette (lien direct) n'est pas concerné.
+    public var debridUncached: Bool = false
     /// Service de débridage qui fournit le lien (étiquette « [AD+] », nom, ou adresse).
     public var debrid: DebridService?
 
     public init() {}
 
     public var hasFrench: Bool { audioLanguages.contains("fr") }
+
+    /// Ce que l'audio offre à l'utilisateur : 2 = sa langue (ou plusieurs pistes),
+    /// 1 = VO sous-titrée, 0 = le reste.
+    func audioTier(preferred: String) -> Int {
+        if isMultiAudio || (audioLanguages.contains(preferred) && !isVOSTFR) { return 2 }
+        return isVOSTFR ? 1 : 0
+    }
 
     public var sizeLabel: String? {
         guard let sizeBytes, sizeBytes > 0 else { return nil }
@@ -241,6 +251,8 @@ public enum StreamTraitsParser {
         "size": rx("(\\d+(?:[.,]\\d+)?)\\s?(tb|to|tib|gb|gib|go|mb|mib|mo)\(e)"),
         "seeders": rx("👤\\s?(\\d+)"),
         "cached": rx("\\[(rd|ad|pm|dl|tb|ed|oc|pp|dlh|en)\\+\\]|⚡"),
+        // ⬇ et ⏳ seuls servent aussi à la taille ou à la durée : l'étiquette du service est exigée.
+        "uncached": rx("\\[(rd|ad|pm|dl|tb|ed|oc)\\s*(download|⬇|⏳)[^\\]]*\\]|(?<![\\p{L}0-9.\\-])(rd|ad|pm|tb|ed|oc)\\s?(⬇|⏳)|\(b)uncached\(e)"),
     ]
 
     private static let flagLanguages: [String: String] = [
@@ -365,6 +377,7 @@ public enum StreamTraitsParser {
         }
         if let s = firstGroup("seeders", text) { t.seeders = Int(s) }
         t.debridCached = has("cached", text)
+        t.debridUncached = !t.debridCached && has("uncached", text)
         t.debrid = DebridService.detect(text: text)
 
         // Conteneur depuis une extension présente dans le texte (nom de fichier).
@@ -439,7 +452,7 @@ public enum DebridService: String, Sendable, Hashable, Codable, CaseIterable {
 
     private static let tagPatterns: [(DebridService, NSRegularExpression)] = allCases.map { service in
         // « [AD+] », « [AD] », « [AD download] », « [AD⚡] », « AD+ », « AD⚡ » : abréviation isolée.
-        let bracket = "\\[\(service.tag)(\\+|⚡|\\s[^\\]]*)?\\]"
+        let bracket = "\\[\(service.tag)(\\+|(⚡|⬇|⏳|\\s)[^\\]]*)?\\]"
         let loose = "(?<![\\p{L}0-9])\(service.tag)(\\+|⚡)"
         return (service, regex("\(bracket)|\(loose)"))
     }

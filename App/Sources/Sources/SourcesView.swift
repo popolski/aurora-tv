@@ -265,6 +265,7 @@ struct SourceRow: View {
             if let size = t.sizeLabel { Badge(text: size) }
             if let q = t.sourceQuality.label { Badge(text: q) }
             if t.debridCached { Badge(text: "En cache", tint: Theme.success) }
+            if t.debridUncached { Badge(text: "Hors cache") }
             if let seeders = t.seeders { Badge(text: "👤 \(seeders)") }
         }
         .lineLimit(1)

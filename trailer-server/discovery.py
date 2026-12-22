@@ -69,14 +69,15 @@ class Discovery:
             if len(self.results) > 2000:
                 for k in sorted(self.results, key=lambda k: self.results[k].get("until", 0))[:500]:
                     del self.results[k]
-            payload = {"results": self.results, "imdb": self.imdb}
-        tmp = self.path + ".tmp"
-        try:
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(payload, f)
-            os.replace(tmp, self.path)
-        except OSError:
-            pass
+            # Écriture sous le verrou : une autre requête ne doit ni modifier le cache
+            # pendant sa conversion, ni écrire le même fichier temporaire.
+            tmp = self.path + ".tmp"
+            try:
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump({"results": self.results, "imdb": self.imdb}, f)
+                os.replace(tmp, self.path)
+            except OSError:
+                pass
 
     def _cached(self, key, compute, ttl_ok=RESULT_TTL):
         now = time.time()
