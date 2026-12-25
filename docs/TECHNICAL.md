@@ -125,7 +125,22 @@ Résumé (le détail, avec le tableau comparatif, est dans [PLAYER-ENGINE.md](PL
 | Pistes | audio français, puis anglais ; sous-titres français automatiques si l'audio n'est pas français | préférences par défaut pour un usage en France |
 | Sous-titres | surcouche dessinée par Aurora (taille, position, fond, décalage) | rendu identique quels que soient le moteur et le format |
 
-### 6. Les bandes-annonces : un service sur le NAS
+### 6. L'habillage
+
+- **Couleurs de l'image** (`VividPalette`, LanterneCore) : l'image de fond est réduite à 64 × 36
+  pixels, dont on tire deux teintes vives assez éloignées. Elles colorent le bas de l'écran
+  (`AuroraGlow`) et le halo de la carte qui a le focus. Une image grise donne des couleurs sobres.
+- **Logos** (`LogoShape`, `TitleLogo`) : les marges transparentes sont rognées, pour que tous les
+  logos aient la même taille apparente ; un logo trop sombre pour le fond est affiché en blanc.
+  Sans logo, introuvable ou illisible, le nom prend sa place.
+- **Fiches incomplètes** (`SheetLoader`) : la fiche du premier addon est complétée par les suivants,
+  puis par `/tmdb/sheet/` du service du NAS, seulement s'il manque le résumé, le logo ou l'image.
+  Après 3 s, l'aperçu s'affiche et la fiche le remplace à son arrivée.
+- **Réglages** : pas de `List` (son apparence tvOS ne se règle pas) mais des composants propres
+  (`SettingsComponents.swift`). L'explication d'une ligne s'affiche à gauche quand elle a le focus ;
+  sur iPad, sous la ligne ou sous le groupe.
+
+### 7. Les bandes-annonces : un service sur le NAS
 
 - Les addons ne fournissent que des **identifiants YouTube**. tvOS n'a **pas de vue web** pour
   les apps : impossible d'intégrer le lecteur YouTube (c'est ce que fait dx.bi sur ordinateur et
@@ -141,7 +156,7 @@ Résumé (le détail, avec le tableau comparatif, est dans [PLAYER-ENGINE.md](PL
   (téléchargements Debian lents) → mise à jour de yt-dlp isolée dans sa propre couche Docker ;
   dossiers partagés Synology non inscriptibles par le conteneur → volume Docker nommé.
 
-### 7. Le carrousel Top Shelf
+### 8. Le carrousel Top Shelf
 
 - **Extension `AuroraTopShelf`** (style « détaillé ») : dix dernières sorties de Cinemeta,
   extrait de 30 s lancé par tvOS, boutons « Lire » et « Plus d'infos » via des liens
@@ -157,7 +172,7 @@ Résumé (le détail, avec le tableau comparatif, est dans [PLAYER-ENGINE.md](PL
 - **Installation :** une mise à jour se bloque si le carrousel d'Aurora est affiché à l'écran ;
   il faut ouvrir une autre app avant d'installer.
 
-### 8. Données libres plutôt que clés d'API
+### 9. Données libres plutôt que clés d'API
 
 | Besoin | Source | Pourquoi |
 |---|---|---|
@@ -170,7 +185,7 @@ Résumé (le détail, avec le tableau comparatif, est dans [PLAYER-ENGINE.md](PL
 
 Aucune clé d'API n'est nécessaire, et aucune n'est stockée dans le dépôt.
 
-### 9. Persistance sur tvOS
+### 10. Persistance sur tvOS
 
 tvOS ne garantit qu'environ 500 Ko de stockage persistant ; tout fichier de cache peut être
 effacé par le système. D'où : réglages et copie compacte de la bibliothèque dans
@@ -178,7 +193,7 @@ effacé par le système. D'où : réglages et copie compacte de la bibliothèque
 caches d'images (150 Mo) purgeables. Le décodage des réglages est tolérant champ par champ : une
 nouvelle version ne fait jamais perdre les réglages existants.
 
-### 10. Compiler et distribuer sans Mac
+### 11. Compiler et distribuer sans Mac
 
 - **GitHub Actions**, image `xcode-27` : tests du cœur, compilation Release pour l'appareil,
   IPA non signée, vérification (architectures, plateforme Mach-O, extension, version), tests
@@ -192,7 +207,7 @@ nouvelle version ne fait jamais perdre les réglages existants.
 - **Captures d'écran automatiques :** un mode démo (films inventés, images générées) et un test
   d'interface dédié produisent les captures de la documentation sur le simulateur.
 
-### 11. Sécurité et honnêteté
+### 12. Sécurité et honnêteté
 
 - Secrets : trousseau uniquement, jamais dans les journaux (expurgés), jamais dans le dépôt.
 - TLS jamais désactivé globalement ; HTTP accepté pour les adresses du réseau local (NAS,

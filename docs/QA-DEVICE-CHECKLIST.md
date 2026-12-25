@@ -86,6 +86,18 @@ Pour chaque ligne, comparer « Annoncé » et « Détecté » dans Informations.
 | E10 | Ma liste : tri par note puis par durée, le focus ne saute pas pendant la lecture des fiches | |
 | E11 | Fin d'un film : proposition affichée, « Lire » et « Voir la fiche » fonctionnent | |
 
+## E bis. Nouvel habillage
+
+| # | Vérification | Résultat |
+|---|---|---|
+| H1 | Accueil : descendre et remonter toutes les rangées, défilement fluide, halo de l'affiche choisie | |
+| H2 | Texte lisible sur une image très claire (bandeau et fiche) | |
+| H3 | « Primetime » : résumé et logo présents | |
+| H4 | Réglages : toutes les lignes atteignables, l'explication change à gauche, chaque liste de choix s'ouvre | |
+| H5 | Réglages › Addons et › Accueil : flèches monter/descendre et retrait accessibles à droite de chaque ligne | |
+| H6 | Réglages : saisie d'une adresse au clavier (Bandes-annonces, Addons) | |
+| H7 | Lecteur : panneau des pistes, piste active cochée, retour par Menu | |
+
 ## F. Stabilité
 
 | # | Vérification | Résultat |

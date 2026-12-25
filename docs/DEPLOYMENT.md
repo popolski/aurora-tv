@@ -62,6 +62,16 @@ Mise en place, une fois :
 4. *Webhooks* : créer le webhook (bouton dans la barre latérale) pour que chaque envoi sur
    `main` lance un build ; sinon, *Start new build* à la main.
 
+**Captures d'écran.** Un second travail, « captures », compile l'app pour le simulateur Apple TV en
+mode démonstration, la photographie écran par écran et remplace les images de la release
+`screenshots` ; `journal.txt` y donne les erreurs de compilation et le résultat. Il ne produit pas
+d'IPA. Il se lance en poussant la branche `captures` (jamais par `main`), avec un message de commit
+sans `[skip ci]` :
+
+```bash
+git push --force-with-lease origin HEAD:captures
+```
+
 **Jeton expiré.** Le build s'arrête dès la première étape (« Jeton GitHub ») au lieu de compiler
 pour rien. Créer un nouveau jeton (étape 1), remplacer la valeur de `GITHUB_TOKEN` (étape 3),
 puis *Start new build* sur `main`.

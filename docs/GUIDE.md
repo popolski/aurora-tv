@@ -77,9 +77,12 @@ Détails techniques : [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ![Accueil](screenshots/01-accueil.jpg)
 
-- **Le bandeau** montre le titre sélectionné : image de fond, logo (ou titre), type (« FILM » /
-  « SÉRIE »), informations, résumé. Après quelques secondes, sa **bande-annonce** se lance en
-  fond, sans le son, si le service du NAS est configuré (voir la section 10).
+- **Le bandeau** montre le titre sélectionné : image de fond, logo (ou titre), une ligne
+  d'informations (note IMDb ★, « Série », année, genre, durée) et le résumé. Le bas de l'écran prend
+  les couleurs de l'image. Après quelques secondes, la **bande-annonce** se lance en fond, sans le
+  son, si le service du NAS est configuré (voir la section 10).
+- **Fiche incomplète chez un addon** (ni résumé, ni logo) : Aurora la complète avec les autres
+  addons, puis avec TMDB par le service du NAS.
 - **Au repos**, le bandeau passe tout seul au titre suivant de la première rangée ; des petits
   traits en bas à droite montrent où on en est. Dès que vous bougez, il revient au titre
   sélectionné.
@@ -92,8 +95,10 @@ Détails techniques : [DEPLOYMENT.md](DEPLOYMENT.md).
   - **Films ajoutés dernièrement** et **Séries ajoutées dernièrement**, si votre liste M3U est
     configurée sur le NAS : seulement ce que vos addons proposent (voir la section 4) ;
   - puis les catalogues de vos addons (réglables dans Réglages › Accueil).
-- **Pastilles** sur les cartes : note IMDb (en haut à gauche), « Nouvel épisode », pop-corn
-  pour un film probablement encore au cinéma (sorti depuis moins de 60 jours).
+- Les trois premières rangées sont en format paysage ; les ajouts récents et les catalogues sont en
+  affiches. L'affiche qui a le focus grandit, avec un halo de sa couleur.
+- **Pastilles** sur les cartes : « Nouvel épisode », « Playlist », et un pop-corn pour un film
+  probablement encore au cinéma (sorti depuis moins de 60 jours). La note IMDb est dans le bandeau.
 
 ![Rangées de l'accueil](screenshots/02-accueil-rangees.jpg)
 
@@ -127,7 +132,7 @@ d'annuler (Menu) ou de **choisir la source** soi-même.
   addons ne peuvent pas chercher. Il se lit depuis votre abonnement, par le NAS, qui doit être
   allumé et joignable. Sa progression reste dans Aurora, sans aller sur votre compte Stremio.
 - **Fond immersif** : l'image du titre sélectionné remplit l'écran (fondu enchaîné), avec au-dessus
-  de la grille son logo, ses informations (année, genres, durée, note IMDb) et son résumé.
+  de la grille son logo, ses informations (note IMDb, année, genres, durée) et son résumé.
   Grille de 6 affiches par ligne ; tant que rien n'est sélectionné, le premier titre est mis en avant.
 - Les films déjà vus peuvent être estompés ou masqués (Réglages › Accueil).
 
@@ -137,7 +142,7 @@ d'annuler (Menu) ou de **choisir la source** soi-même.
 
 ![Fiche d'un film](screenshots/05-fiche-film.jpg)
 
-- **Informations** sur une seule ligne : année, durée, genres, note IMDb, notes **Rotten
+- **Informations** sur une seule ligne : note IMDb, année, genres, durée, notes **Rotten
   Tomatoes** et **Metacritic** (d'après Wikidata, quand elles existent), « Au cinéma » si le film
   est récent. Puis le résumé ; s'il est long, il se termine par « PLUS » : sélectionnez-le pour
   lire le texte complet (Menu pour revenir).
@@ -154,11 +159,10 @@ d'annuler (Menu) ou de **choisir la source** soi-même.
 - **Titres similaires** : tout en bas, les recommandations TMDB (service du NAS). Ces titres ne sont
   pas filtrés : vos addons ne les proposent pas forcément.
 - **Boutons** :
-  - **Lire** / **Reprendre · 52:10**, et un bouton rond ↺ pour **reprendre depuis le début**
-    s'il y a une reprise ;
-  - **Bande-annonce** : plein écran, avec le son (service du NAS nécessaire) ;
-  - capsule **Ma liste** (+ / ✓) et **Vu** (œil). Sous les boutons ronds, une légende indique
-    le rôle de celui qui a le focus.
+  - **Lire** / **Reprendre · reste 1 h 14**, et un bouton rond ↺ pour **reprendre depuis le
+    début** s'il y a une reprise ;
+  - boutons ronds : **Bande-annonce** (plein écran, avec le son ; service du NAS nécessaire),
+    **Ma liste** (+ / ✓) et **Vu** (œil). Une légende indique le rôle de celui qui a le focus.
 - Titres en écriture non latine (japonais, coréen…) : le titre français ou anglais est affiché
   (Wikidata), le titre d'origine en petit dessous ; un logo illisible est remplacé par le titre.
 
@@ -321,6 +325,9 @@ bande-annonce avec ce build d'Aurora.
 ## 11. Réglages, un par un
 
 ![Réglages](screenshots/09-reglages.jpg)
+
+À gauche, l'explication de la ligne qui a le focus ; à droite, les réglages. Un clic change un
+réglage oui/non, ouvre la liste des choix ou la page suivante ; Menu revient en arrière.
 
 | Écran | Réglage | Effet |
 |---|---|---|
