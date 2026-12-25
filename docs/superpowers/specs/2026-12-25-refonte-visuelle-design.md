@@ -34,8 +34,7 @@ Vérifié : le catalogue de Stremio a la fiche complète de « Primetime » (tt3
 compris, y compris dans ses listes. Un titre venu de ces listes s'affiche donc complet ; la perte ne
 peut venir que d'un autre chemin. Quatre ont été trouvés dans le code :
 
-1. **« Ajoutés dernièrement », fournisseur qui ne donne pas l'année** (le plus probable, reproduit
-   hors du NAS) : le NAS saute alors la recherche dans le catalogue de Stremio, et prend sur TMDB le
+1. **« Ajoutés dernièrement », fournisseur qui ne donne pas l'année** (reproduit hors du NAS) : le NAS saute alors la recherche dans le catalogue de Stremio, et prend sur TMDB le
    premier titre du même nom, quel qu'il soit. Résultat : un homonyme peu documenté, ou un titre
    « Playlist » présenté avec les seules informations du fournisseur, jamais de logo.
 2. **Attente limitée à 3 s**, sans nouvel essai : l'aperçu pauvre reste affiché.
@@ -43,7 +42,11 @@ peut venir que d'un autre chemin. Quatre ont été trouvés dans le code :
 4. **Fiche incomplète à la source** : 22 fiches de Cinemeta sur 321 n'ont pas de résumé, 3 logos
    annoncés n'existent pas.
 
-À confirmer sur le NAS pour « Primetime » : `sudo docker exec aurora-trailers python /app/playlist.py primetime`.
+Constaté ensuite sur le NAS : « Primetime (MULTI) FHD 2026 → Primetime (tt34206385) ». Le fournisseur
+donne l'année, et l'ancien code la lisait déjà : le point 1 est un vrai défaut, mais **pas la cause pour
+« Primetime »**. Restent les points 2 et 3, dans l'app, ou une réponse gardée 3 jours par le NAS, du
+temps où TMDB n'avait pas l'identifiant IMDb. Le build 113 et la nouvelle version du service couvrent
+les trois ; lequel a joué n'est pas établi.
 
 **Correction** : le NAS lit l'année et l'identifiant TMDB dans la fiche détaillée du fournisseur avant
 de chercher ; à défaut de fiche IMDb, il complète avec TMDB (résumé, logo, image). Aurora complète une
