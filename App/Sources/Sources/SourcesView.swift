@@ -27,8 +27,11 @@ struct SourcesView: View {
                 content
             }
             .padding(.horizontal, Theme.horizontalMargin)
-            .padding(.vertical, 50)
+            .padding(.top, Platform.isTV ? 84 : 50)
+            .padding(.bottom, 50)
         }
+        // La barre d'onglets est masquée ici : la place qui lui est réservée laissait un grand vide.
+        .ignoresSafeArea(edges: Platform.isTV ? .top : [])
         .screenBackground()
         // Le focus arrive sur la première source (et non sur les filtres) : OK lance la lecture.
         .focusScopeOnTV(focusNamespace)
@@ -118,7 +121,7 @@ struct SourcesView: View {
     private func chipText(_ status: SourcesModel.AddonStatus) -> String {
         switch status.state {
         case .loading: return status.name
-        case .done(let count, let duration): return "\(status.name) · \(count) · \(String(format: "%.1f s", duration))"
+        case .done(let count, let duration): return "\(status.name) · \(count) · \(String(format: "%.1f s", locale: Locale(identifier: "fr_FR"), duration))"
         case .failed(let message): return "\(status.name) · \(message)"
         }
     }
@@ -205,7 +208,7 @@ struct SourceRow: View {
             VStack(alignment: .trailing, spacing: 8) {
                 Text(source.addonName).font(.manrope(21, .bold)).foregroundStyle(Theme.textSecondary).lineLimit(1)
                 if let debrid = t.debrid {
-                    Label(debrid.label, systemImage: "bolt.fill")
+                    Label(debrid.label, systemImage: "bolt.fill").labelStyle(TightLabelStyle())
                         .font(.manrope(19, .heavy))
                         .foregroundStyle(t.debridCached ? Theme.success : Theme.textSecondary)
                         .lineLimit(1)
@@ -224,14 +227,14 @@ struct SourceRow: View {
     @ViewBuilder private var playabilityLabel: some View {
         switch source.playability {
         case .direct(let p):
-            Label(p.fit.label, systemImage: p.fit == .native ? "checkmark.seal" : "cpu")
+            Label(p.fit.label, systemImage: p.fit == .native ? "checkmark.seal" : "cpu").labelStyle(TightLabelStyle())
                 .font(.manrope(19, .bold))
                 .foregroundStyle(p.fit >= .needsFFmpeg ? Theme.success : Theme.textTertiary)
         case .viaStreamingServer:
-            Label("Serveur de streaming", systemImage: "server.rack")
+            Label("Serveur de streaming", systemImage: "server.rack").labelStyle(TightLabelStyle())
                 .font(.manrope(19, .bold)).foregroundStyle(Theme.textSecondary)
         case .unsupported:
-            Label("Non lisible", systemImage: "nosign")
+            Label("Non lisible", systemImage: "nosign").labelStyle(TightLabelStyle())
                 .font(.manrope(19, .bold)).foregroundStyle(Theme.danger)
         }
     }

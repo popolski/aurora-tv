@@ -35,12 +35,12 @@ struct ImmersivePage<Header: View, Content: View>: View {
                     .padding(.top, 18)
                 ScrollView(.vertical) {
                     content
-                        .padding(.top, 34)
+                        .padding(.top, 40)
                         .padding(.bottom, 120)
                 }
                 // Les rangées qui remontent s'effacent en fondu sous le résumé ; la grille va
                 // jusqu'au bas de l'écran.
-                .edgeFade(top: 0.07, bottom: 0.1)
+                .edgeFade(top: 26, bottom: 56)
                 .ignoresSafeArea(edges: .bottom)
             }
             .padding(.top, 40)
@@ -115,6 +115,7 @@ struct SegmentButtonStyle: ButtonStyle {
                 .foregroundStyle(isFocused ? Theme.onFocus : (selected ? Theme.textPrimary : Theme.textSecondary))
                 .background(Capsule().fill(isFocused ? Theme.focus : (selected ? Color.white.opacity(0.24) : Color.clear)))
                 .overlay(Capsule().strokeBorder(Color.white.opacity(selected && !isFocused ? 0.75 : 0), lineWidth: 2))
+                .compositingGroup()
                 .scaleEffect(isFocused ? 1.08 : 1)
                 .shadow(color: .black.opacity(isFocused ? 0.4 : 0), radius: 18, y: 8)
                 .animation(.spring(response: 0.28, dampingFraction: 0.8), value: isFocused)

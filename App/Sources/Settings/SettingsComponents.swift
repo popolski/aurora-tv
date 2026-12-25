@@ -61,7 +61,7 @@ struct SettingsPage<Content: View>: View {
                     .padding(.bottom, 80)
                     .focusGroup()
             }
-            .edgeFade(top: 0.04, bottom: 0.06)
+            .edgeFade(top: 34, bottom: 52)
         }
         .padding(.horizontal, Theme.horizontalMargin)
         .environment(help)

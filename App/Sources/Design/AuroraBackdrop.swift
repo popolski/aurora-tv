@@ -74,11 +74,19 @@ extension View {
     func edgeFade(top: CGFloat, bottom: CGFloat = 0) -> some View {
         scrollClipDisabled()
             .mask(
-                LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: top),
-                                       .init(color: .black, location: 1 - bottom), .init(color: bottom > 0 ? .clear : .black, location: 1)],
-                               startPoint: .top, endPoint: .bottom)
-                    .padding(.horizontal, -240)
-                    .padding(.bottom, bottom > 0 ? 0 : -200)
+                VStack(spacing: 0) {
+                    // Transparent sur la première moitié : la légende de la rangée du dessus ne
+                    // laisse pas un liseré de texte coupé sous le résumé.
+                    LinearGradient(stops: [.init(color: .clear, location: 0.45), .init(color: .black, location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: top)
+                    Rectangle().fill(Color.black)
+                    if bottom > 0 {
+                        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: bottom)
+                    }
+                }
+                .padding(.horizontal, -240)
+                .padding(.bottom, bottom > 0 ? 0 : -200)
             )
     }
 }

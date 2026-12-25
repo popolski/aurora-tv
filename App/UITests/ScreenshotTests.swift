@@ -7,6 +7,8 @@ import XCTest
 final class ScreenshotTests: XCTestCase {
     private var app: XCUIApplication!
     private var remote: XCUIRemote { XCUIRemote.shared }
+    /// Défauts de focus relevés pendant un parcours : signalés à la fin, une fois tout photographié.
+    private var problems: [String] = []
 
     override nonisolated func setUpWithError() throws {
         // Chaque écran a son test et relance l'app : un échec ne prive pas des autres captures.
@@ -23,7 +25,7 @@ final class ScreenshotTests: XCTestCase {
     /// Attend un élément ; à défaut, photographie l'écran pour comprendre.
     private func require(_ element: XCUIElement, _ what: String, timeout: TimeInterval = 20) {
         if element.waitForExistence(timeout: timeout) { return }
-        shot("echec-\(what)", wait: 0)
+        shot("echec-\(what)", wait: 0, focus: false)
         XCTFail("absent : \(what) (focus : \(focusedLabel()))")
     }
 
@@ -59,8 +61,32 @@ final class ScreenshotTests: XCTestCase {
         return element.exists ? element.label : ""
     }
 
-    private func shot(_ name: String, wait: TimeInterval = 3) {
+    /// Relevé lu avec les captures (`releve.txt`).
+    private func note(_ line: String) {
+        print("relevé : \(line)")
+        guard let dir = ProcessInfo.processInfo.environment["SCREENSHOTS_DIR"], !dir.isEmpty else { return }
+        let url = URL(fileURLWithPath: dir).appendingPathComponent("releve.txt")
+        let old = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        try? (old + line + "\n").write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    /// Un élément doit avoir le focus, et être entièrement à l'écran.
+    private func checkFocus(_ name: String) {
+        let element = app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true"))
+        guard element.exists else {
+            note("\(name) : AUCUN FOCUS")
+            problems.append("\(name) : aucun élément n'a le focus")
+            return
+        }
+        let frame = element.frame, screen = app.frame
+        let visible = frame.minY >= screen.minY && frame.maxY <= screen.maxY + 1
+        note("\(name) : focus sur « \(element.label) », de y=\(Int(frame.minY)) à \(Int(frame.maxY)) sur \(Int(screen.height))\(visible ? "" : " : HORS ÉCRAN")")
+        if !visible { problems.append("\(name) : le focus est hors de l'écran (« \(element.label) », \(frame))") }
+    }
+
+    private func shot(_ name: String, wait: TimeInterval = 3, focus: Bool = true) {
         Thread.sleep(forTimeInterval: wait)
+        if focus { checkFocus(name) }
         let screenshot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
@@ -80,6 +106,10 @@ final class ScreenshotTests: XCTestCase {
         return focusedLabel().hasPrefix(prefix)
     }
 
+    private func finish() {
+        XCTAssertTrue(problems.isEmpty, problems.joined(separator: " ; "))
+    }
+
     func test1Accueil() {
         launch()
         Thread.sleep(forTimeInterval: 5)  // images (dépôt GitHub) et bandeau
@@ -90,14 +120,20 @@ final class ScreenshotTests: XCTestCase {
         press(.down)
         press(.right, times: 2)
         shot("13-accueil-affiches")
+        press(.down)
+        shot("17-accueil-rangee-suivante")
+        press(.up, times: 2)
+        shot("18-accueil-remontee")
+        finish()
     }
 
     func test2FicheFilm() {
         launch(["-openURL", "aurora://meta/movie/tt9900001"])
         require(app.buttons["detail.play"], "fiche-film")
         shot("05-fiche-film", wait: 5)
-        press(.down, times: 2)
-        shot("14-fiche-film-distribution", wait: 2)
+        press(.right)
+        shot("14-fiche-film-boutons", wait: 2)
+        finish()
     }
 
     func test3FicheSerieEtSources() {
@@ -107,6 +143,7 @@ final class ScreenshotTests: XCTestCase {
         press(.select)
         require(app.descendants(matching: .any)["source.0"], "sources")
         shot("04-sources")
+        finish()
     }
 
     func test4Onglets() {
@@ -123,6 +160,7 @@ final class ScreenshotTests: XCTestCase {
         focusContent()
         press(.down)
         shot("08-ma-liste")
+        finish()
     }
 
     func test5Reglages() {
@@ -140,26 +178,41 @@ final class ScreenshotTests: XCTestCase {
             press(.menu)
             Thread.sleep(forTimeInterval: 1)
         }
+        finish()
     }
 
     /// Clip de test embarqué, puis panneau des pistes.
     func test6Lecteur() {
-        launch()
+        playClip("H.264 · AAC", id: "test.h264", as: "10-lecteur")
+        press(.down)
+        shot("11-pistes", wait: 2, focus: false)
+    }
+
+    /// Même simulateur, autre chemin de lecture : dit si un blocage vient du moteur ou d'ailleurs.
+    func test7LecteurDTS() {
+        playClip("DTS", id: "test.dts", as: "19-lecteur-dts")
+    }
+
+    func test8LecteurSysteme() {
+        playClip("H.264 · AAC", id: "test.h264", as: "20-lecteur-systeme", launchedWith: ["-lecteur-systeme"])
+    }
+
+    private func playClip(_ label: String, id: String, as name: String, launchedWith arguments: [String] = []) {
+        launch(arguments)
         goToTab("Réglages")
         focusContent()
         XCTAssertTrue(focusRow("Tester le lecteur", going: .up), "focus : \(focusedLabel())")
         press(.select)
-        require(app.descendants(matching: .any)["test.h264"], "clips-de-test")
+        require(app.descendants(matching: .any)[id], "clips-de-test")
         var n = 0
-        while !focusedLabel().contains("H.264") && n < 6 { press(.down); n += 1 }
+        while !focusedLabel().contains(label) && n < 6 { press(.down); n += 1 }
         press(.select)
         let milestone = app.staticTexts["player.milestone"]
         require(milestone, "lecteur")
         let playing = NSPredicate(format: "label CONTAINS[c] 'Lecture'")
-        _ = XCTWaiter.wait(for: [expectation(for: playing, evaluatedWith: milestone)], timeout: 40)
+        let result = XCTWaiter.wait(for: [expectation(for: playing, evaluatedWith: milestone)], timeout: 30)
+        note("\(name) : \(result == .completed ? "lecture atteinte" : "LECTURE NON ATTEINTE en 30 s") (\(milestone.exists ? milestone.label : "jalon masqué"))")
         press(.up)
-        shot("10-lecteur", wait: 1)
-        press(.down)
-        shot("11-pistes", wait: 2)
+        shot(name, wait: 1, focus: false)
     }
 }

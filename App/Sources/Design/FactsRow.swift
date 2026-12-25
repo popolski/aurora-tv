@@ -70,7 +70,7 @@ struct FactsRow: View {
                 Text(source).opacity(0.85)
             }
         case .cinema(let label):
-            Label(label, systemImage: "popcorn").foregroundStyle(Theme.accent)
+            Label(label, systemImage: "popcorn").labelStyle(TightLabelStyle()).foregroundStyle(Theme.accent)
         }
     }
 }

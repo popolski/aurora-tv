@@ -157,16 +157,24 @@ workflows:
             { echo "Aucun simulateur Apple TV"; xcrun simctl list runtimes; } | tee shots/journal.txt
             exit 0
           fi
+          # Démarré ici (et non par xcodebuild) : ses journaux restent lisibles après les tests.
+          xcrun simctl boot "$DEVICE" || true
+          xcrun simctl bootstatus "$DEVICE" -b > /dev/null
           STATUS=0
           TEST_RUNNER_SCREENSHOTS_DIR="$CM_BUILD_DIR/shots" xcodebuild test \
             -project Lanterne.xcodeproj -scheme Lanterne -destination "id=$DEVICE" \
-            -only-testing:LanterneUITests/ScreenshotTests \
+            -only-testing:LanterneUITests/ScreenshotTests -parallel-testing-enabled NO \
             -derivedDataPath build/dd-shots -clonedSourcePackagesDirPath .spm \
             COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO > shots.log 2>&1 || STATUS=$?
           # Lu depuis la release : seulement les erreurs, les avertissements de l'app et le résultat des tests.
           { echo "Commit ${CM_COMMIT:0:8}, xcodebuild : $STATUS"
             grep -E "error:|App/Sources.*warning:|Test Case .*(passed|failed)|TEST (SUCCEEDED|FAILED)|BUILD FAILED" shots.log | sort -u | head -n 120
+            cat shots/releve.txt 2>/dev/null || true
           } | tee shots/journal.txt
+          # Journaux du lecteur (mode démo, clips embarqués : aucune adresse ni clé d'addon).
+          xcrun simctl spawn "$DEVICE" log show --last 20m --info --debug --style compact \
+            --predicate 'process == "Lanterne" AND (subsystem == "de.superuser404.AetherEngine" OR subsystem BEGINSWITH "io.github.popolski" OR (subsystem == "com.apple.coremedia" AND messageType >= 16))' \
+            2>/dev/null | cut -c1-400 | tail -n 6000 > shots/lecteur.log || true
           ls -la shots
       - name: Publication sur la release « screenshots »
         script: |

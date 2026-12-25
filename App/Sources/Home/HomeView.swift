@@ -107,9 +107,9 @@ struct HomeView: View {
     @State private var trailerPlaying = false
     /// Titre dont la bande-annonce vient de se terminer d'elle-même (pas interrompue).
     @State private var trailerEndedFor: String?
-    /// Carte qui a le focus (« rangée|id »), et la dernière, pour la retrouver en revenant sur l'onglet.
-    @FocusState private var focusedCard: String?
-    @State private var lastFocusedCard: String?
+    /// Carte qui a le focus, et la dernière, pour la retrouver en revenant sur l'onglet.
+    @FocusState private var focusedCard: HomeCard?
+    @State private var lastFocusedCard: HomeCard?
     @State private var appearedAt = Date()
     /// « Parce que vous avez regardé… » (TMDB via le NAS).
     @State private var because: [DiscoveryItem] = []
@@ -130,7 +130,8 @@ struct HomeView: View {
             })
             VStack(alignment: .leading, spacing: 0) {
                 BillboardInfo(meta: shown, dimmed: trailerPlaying)
-                    .frame(height: 470, alignment: .bottomLeading)
+                    // Une affiche entière (342 points) tient sous le bandeau.
+                    .frame(height: 430, alignment: .bottomLeading)
                     .overlay(alignment: .bottomTrailing) {
                         let pool = rotationPool
                         if model.settings.homeBillboardRotation, pool.count > 1,
@@ -141,21 +142,35 @@ struct HomeView: View {
                     }
                     .padding(.horizontal, Theme.horizontalMargin)
                     .padding(.bottom, 18)
-                ScrollView(.vertical) {
-                    LazyVStack(alignment: .leading, spacing: 26) {
-                        rows
+                ScrollViewReader { proxy in
+                    ScrollView(.vertical) {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            rows
+                        }
+                        // Chaque rangée s'aligne en haut de la zone : position constante, pas de saut.
+                        .scrollTargetLayout()
+                        .padding(.bottom, 60)
                     }
-                    // Chaque rangée s'aligne en haut de la zone : position constante, pas de saut.
-                    .scrollTargetLayout()
-                    .padding(.top, 24)
-                    .padding(.bottom, 60)
+                    .scrollTargetBehavior(.viewAligned)
+                    // En revenant sur l'onglet : le focus reprend sur la dernière carte choisie.
+                    .defaultFocus($focusedCard, lastFocusedCard)
+                    // Les rangées qui remontent disparaissent en fondu au lieu de passer sous le
+                    // résumé du bandeau (constaté sur l'appareil, build 10).
+                    .edgeFade(top: 24)
+                    .ignoresSafeArea(edges: .bottom)
+                    // La rangée qui prend le focus vient en haut. L'alignement automatique ne suffit
+                    // pas : une rangée d'affiches, plus haute, restait sous l'écran avec le focus
+                    // dessus (captures du 25/12/2026). Second appel : le défilement propre au focus,
+                    // lancé au même moment, peut annuler le premier.
+                    .task(id: focusedCard?.row) {
+                        guard Platform.isTV, let row = focusedCard?.row else { return }
+                        for delay in [0, 450] {
+                            try? await Task.sleep(for: .milliseconds(delay))
+                            guard !Task.isCancelled else { return }
+                            withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo(row, anchor: .top) }
+                        }
+                    }
                 }
-                .scrollTargetBehavior(.viewAligned)
-                // En revenant sur l'onglet : le focus reprend sur la dernière carte choisie.
-                .defaultFocus($focusedCard, lastFocusedCard)
-                // Les rangées qui remontent disparaissent en fondu au lieu de passer sous le
-                // résumé du bandeau (constaté sur l'appareil, build 10).
-                .edgeFade(top: 0.07)
             }
         }
         .onAppear { appearedAt = Date(); configure(); prefetch() }
@@ -221,8 +236,9 @@ struct HomeView: View {
         if !model.continueWatching.isEmpty {
             ShelfRow(title: "Continuer à regarder", items: model.continueWatching) { item in
                 ContinueWatchingBackdrop(item: item, meta: home.enriched[item.id]) { focusChanged(item.previewMeta) }
-                    .focused($focusedCard, equals: "cw|\(item.id)")
+                    .focused($focusedCard, equals: HomeCard(row: "cw", item: item.id))
             }
+            .homeRow("cw")
         }
         if !thisWeek.isEmpty {
             ShelfRow(title: "Cette semaine", subtitle: "Épisodes de vos séries", items: thisWeek) { entry in
@@ -234,8 +250,9 @@ struct HomeView: View {
                              stacksSubtitle: true,
                              badge: entry.released > Date() ? nil : "Disponible",
                              route: .meta(entry.series), onFocus: { focusChanged(entry.series) })
-                    .focused($focusedCard, equals: "week|\(entry.id)")
+                    .focused($focusedCard, equals: HomeCard(row: "week", item: entry.id))
             }
+            .homeRow("week")
         }
         if !model.libraryItems.isEmpty {
             ShelfRow(title: "Ma liste", items: Array(model.libraryItems.prefix(30))) { item in
@@ -244,19 +261,22 @@ struct HomeView: View {
                              nonLatinOrigin: rich?.nonLatinOrigin ?? false, inCinema: rich?.isInCinema ?? false,
                              badge: rich.map { EpisodeCalendar.hasNewEpisode(series: $0, item: item) } == true ? "Nouvel épisode" : nil,
                              route: .meta(rich ?? item.previewMeta), onFocus: { focusChanged(item.previewMeta) })
-                    .focused($focusedCard, equals: "list|\(item.id)")
+                    .focused($focusedCard, equals: HomeCard(row: "list", item: item.id))
             }
+            .homeRow("list")
         }
         recentRow("Films ajoutés dernièrement", recentMovies, key: "recent-films")
         recentRow("Séries ajoutées dernièrement", recentSeries, key: "recent-series")
         if let seed = becauseSeed, !becauseItems.isEmpty {
             ShelfRow(title: "Parce que vous avez regardé \(seed.name)", items: becauseItems, cardSize: Theme.Poster.rowSize) { item in
                 RowPoster(meta: item.meta) { focusChanged(item.meta) }
-                    .focused($focusedCard, equals: "because|\(item.id)")
+                    .focused($focusedCard, equals: HomeCard(row: "because", item: item.id))
             }
+            .homeRow("because")
         }
         ForEach(home.rows) { row in
             CatalogShelf(row: row, focus: $focusedCard) { meta in focusChanged(meta) }
+                .homeRow(row.id)
         }
     }
 
@@ -266,8 +286,9 @@ struct HomeView: View {
             ShelfRow(title: title, items: titles, cardSize: Theme.Poster.rowSize,
                      onReachEnd: { list.loadMore(app: model) }) { meta in
                 RowPoster(meta: meta) { focusChanged(meta) }
-                    .focused($focusedCard, equals: "\(key)|\(meta.id)")
+                    .focused($focusedCard, equals: HomeCard(row: key, item: meta.id))
             }
+            .homeRow(key)
         }
     }
 
@@ -362,18 +383,32 @@ struct HomeView: View {
     }
 }
 
+/// Carte de l'accueil : un même titre peut figurer dans plusieurs rangées.
+struct HomeCard: Hashable {
+    let row: String
+    let item: String
+}
+
+private extension View {
+    /// Rangée de l'accueil. La marge du haut lui appartient : amenée en haut de la zone, elle se
+    /// place toujours à la même hauteur que la première.
+    func homeRow(_ id: String) -> some View {
+        padding(.top, 24).id(id)
+    }
+}
+
 /// Rangée de catalogue (affiches).
 struct CatalogShelf: View {
     @Environment(AppModel.self) private var model
     let row: CatalogRowModel
-    var focus: FocusState<String?>.Binding
+    var focus: FocusState<HomeCard?>.Binding
     var onFocus: (MetaItem) -> Void = { _ in }
 
     var body: some View {
         ShelfRow(title: row.title, subtitle: row.subtitle, items: model.visibleTitles(row.items), isLoading: row.isLoading, error: row.error,
                  cardSize: Theme.Poster.rowSize, onReachEnd: { row.loadNextPage() }) { meta in
             RowPoster(meta: meta) { onFocus(meta) }
-                .focused(focus, equals: "\(row.id)|\(meta.id)")
+                .focused(focus, equals: HomeCard(row: row.id, item: meta.id))
         }
         .onAppear { row.loadIfNeeded() }
     }

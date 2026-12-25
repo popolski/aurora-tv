@@ -9,6 +9,8 @@ struct DetailView: View {
     @FocusState private var focusedAction: SecondaryAction?
     /// « Lire » reçoit le focus dès qu'il apparaît (les noms cliquables sont au-dessus).
     @FocusState private var playFocused: Bool
+    /// « Lire » n'est sélectionné d'office qu'à l'ouverture, pas au retour d'un autre écran.
+    @State private var didPlaceFocus = false
     /// Résumé complet affiché par-dessus la fiche.
     @State private var showsFullSummary = false
 
@@ -47,6 +49,15 @@ struct DetailView: View {
         }
         .ignoresSafeArea(edges: .top)
         .task { detail.load(app: app) }
+        // Fiche ouverte depuis le Top Shelf : le focus est resté dans la barre d'onglets, que la
+        // fiche masque, et `defaultFocus` ne l'en sort pas. Rien n'était sélectionné à l'écran.
+        .task {
+            guard Platform.isTV, !didPlaceFocus else { return }
+            didPlaceFocus = true
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled, detail.targetVideoID != nil, focusedAction == nil else { return }
+            playFocused = true
+        }
         // Bande-annonce muette après quelques secondes ; coupée dès qu'on lance la lecture.
         .task(id: trailerCandidate) {
             trailerURL = nil

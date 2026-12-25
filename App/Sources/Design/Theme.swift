@@ -125,7 +125,9 @@ struct PillButtonStyle: ButtonStyle {
                     Capsule().fill(filled ? Theme.focus : (selected ? Theme.surfaceRaised : Theme.button))
                 )
                 .overlay(Capsule().strokeBorder(Color.white.opacity(selected && !filled ? 0.7 : 0), lineWidth: 2))
-                .scaleEffect(isFocused ? 1.08 : (configuration.isPressed ? 0.96 : 1))
+                // Ombre portée par le bouton entier, sinon le texte a aussi la sienne sur le blanc.
+                .compositingGroup()
+                .scaleEffect(isFocused ? 1.05 : (configuration.isPressed ? 0.96 : 1))
                 .shadow(color: .black.opacity(isFocused ? 0.45 : 0), radius: 24, y: 12)
                 .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isFocused)
         }
@@ -148,9 +150,20 @@ struct CircleButtonStyle: ButtonStyle {
                 .frame(width: 84, height: 84)
                 .foregroundStyle(isFocused ? Theme.onFocus : Theme.textPrimary)
                 .background(Circle().fill(isFocused ? Theme.focus : Theme.button))
+                .compositingGroup()
                 .scaleEffect(isFocused ? 1.1 : 1)
                 .shadow(color: .black.opacity(isFocused ? 0.45 : 0), radius: 20, y: 10)
                 .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isFocused)
+        }
+    }
+}
+
+/// Icône et texte rapprochés (l'écart d'origine de tvOS est prévu pour les grands menus).
+struct TightLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 10) {
+            configuration.icon
+            configuration.title
         }
     }
 }
@@ -184,6 +197,7 @@ struct RowButtonStyle: ButtonStyle {
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
                         .strokeBorder(isFocused ? Theme.focus : Color.white.opacity(0.14), lineWidth: isFocused ? 4 : 1)
                 )
+                .compositingGroup()
                 .scaleEffect(isFocused ? 1.015 : 1)
                 .shadow(color: .black.opacity(isFocused ? 0.35 : 0), radius: 18, y: 8)
                 .animation(.easeOut(duration: 0.15), value: isFocused)
@@ -228,6 +242,7 @@ struct ListRowButtonStyle: ButtonStyle {
                     .fill(isFocused ? Theme.focus : Color.white.opacity(configuration.isPressed ? 0.12 : 0)))
                 .contentShape(Rectangle())
                 .opacity(isEnabled ? 1 : 0.4)
+                .compositingGroup()
                 .scaleEffect(isFocused ? (isIcon ? 1.06 : 1.02) : 1)
                 .shadow(color: .black.opacity(isFocused ? 0.4 : 0), radius: 22, y: 10)
                 .animation(.easeOut(duration: 0.16), value: isFocused)
