@@ -69,9 +69,11 @@ simplement pas ces rangées.
 
 ## « Ajoutés dernièrement » (votre liste M3U)
 
-Facultatif. Le service lit votre liste M3U toutes les 6 heures, garde les catégories de type
-« Ajoutés dernièrement » (films et séries), et retrouve chaque titre sur TMDB (même clé que
-ci-dessus). `GET /playlist/recent.json?type=movie|series` donne ces titres à Aurora, au plus
+Facultatif. Toutes les 6 heures, le service cherche les titres ajoutés récemment et les retrouve
+sur TMDB (même clé que ci-dessus). Si l'adresse est de type Xtream
+(`get.php?username=…&password=…`), il demande au même serveur ses catégories « Ajoutés
+dernièrement », sinon les dates d'ajout de tout le catalogue, comme les apps de lecture. Pour une
+autre liste, il lit le fichier M3U et garde les catégories « Ajoutés dernièrement ». `GET /playlist/recent.json?type=movie|series` donne ces titres à Aurora, au plus
 60 par type. Seuls les **titres** sont utilisés : les liens de la liste ne sont ni gardés ni
 transmis, la lecture passe par vos addons. Un titre que TMDB ne reconnaît pas est ignoré.
 
@@ -83,7 +85,7 @@ saisie reste invisible ; la clé TMDB déjà présente est conservée) :
 sudo bash -c 'read -rs -p "Adresse M3U : " U; echo; touch .env; sed -i "/^PLAYLIST_URL=/d" .env; printf "PLAYLIST_URL=\x27%s\x27\n" "$U" >> .env; chmod 600 .env'
 ```
 
-puis `sudo docker compose up -d --build`. Vérifier les catégories reconnues (noms seulement,
+puis `sudo docker compose up -d --build`. Vérifier ce qui est trouvé (noms seulement,
 jamais d'adresse) :
 
 ```bash

@@ -277,7 +277,7 @@ struct DiscoverView: View {
         Group {
             if titles.isEmpty {
                 MessageView(systemImage: "tray", title: "Aucun ajout à afficher",
-                            message: "Le NAS n'a pas encore lu votre liste, ou n'y reconnaît pas cette catégorie (voir trailer-server/README.md).")
+                            message: "Le NAS n'a pas encore lu votre liste (quelques minutes après son démarrage), ou n'y a pas trouvé d'ajouts récents.")
             } else {
                 titlesGrid(titles)
             }

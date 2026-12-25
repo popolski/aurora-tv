@@ -33,10 +33,17 @@ http://exemple.test/series/moi/secret/21.mkv
 
 class FakeNet:
     def __init__(self, text=M3U):
+        self.api = None
         self.text, self.fail, self.tmdb_fail, self.playlist_calls = text, False, False, 0
 
     def __call__(self, req, timeout=None):
         parts = urllib.parse.urlsplit(req.full_url)
+        if parts.hostname == "exemple.test" and parts.path == "/player_api.php":
+            query = urllib.parse.parse_qs(parts.query)
+            assert (query["username"], query["password"]) == (["moi"], ["secret"])
+            if self.api is None:
+                raise urllib.error.HTTPError(req.full_url, 404, "secret", {}, None)
+            return io.BytesIO(json.dumps(self.api.get(query["action"][0], [])).encode())
         if parts.hostname == "exemple.test":
             self.playlist_calls += 1
             if self.fail:
@@ -64,6 +71,7 @@ class TitleTests(unittest.TestCase):
             "|FR| Anatomie d'une chute (2023) MULTI": [("Anatomie d'une chute", 2023)],
             "[VOSTFR] Parasite 4K": [("Parasite", None)],
             "4K-FR - Oppenheimer (2023)": [("Oppenheimer", 2023)],
+            "FR ✪ Oppenheimer (2023)": [("Oppenheimer", 2023)],
             "En corps": [("En corps", None)],
             "(500) jours ensemble (2009)": [("(500) jours ensemble", 2009)],
             "Wonder Woman 1984": [("Wonder Woman 1984", None), ("Wonder Woman", 1984)],
@@ -143,6 +151,67 @@ class RecentTests(unittest.TestCase):
         self.net.text = "<html>compte expiré</html>"
         self.assertFalse(recent.refresh())
         self.assertEqual(len(recent.items("movie")), 1)
+
+    def use_api(self):
+        # Pas de catégorie « Ajoutés dernièrement » dans la liste : dates d'ajout du serveur (API Xtream).
+        self.net.text = M3U.replace("AJOUTÉS DERNIÈREMENT", "DIVERS").replace("Ajoutés dernièrement", "DIVERS")
+        self.net.api = {
+            "get_vod_streams": [
+                {"name": "FR - Introuvable (2023)", "added": "1700000300", "stream_id": 1},
+                {"name": "FR ✪ Dune : Deuxième partie (2024)", "added": "1700000100"},
+                {"name": "FR - Dune : Deuxième partie (2024)", "added": 1700000200},
+                {"name": None, "added": "x"}, "pas un objet"],
+            "get_series": [{"name": "FR - The Bear (2022)", "last_modified": "1700000000"}]}
+
+    def test_server_dates_when_the_list_has_no_recent_group(self):
+        self.use_api()
+        recent = self.make()
+        self.assertTrue(recent.refresh())
+        self.assertEqual([i["imdb"] for i in recent.items("movie")], ["tt15239678"])
+        self.assertEqual([i["imdb"] for i in recent.items("series")], ["tt14452776"])
+        self.net.fail = True  # liste refusée par le serveur : l'API suffit
+        recent = self.make()
+        self.assertTrue(recent.refresh())
+        text = recent.report()
+        self.assertIn("The Bear", text)
+        self.assertNotIn("secret", text + "\n".join(self.logs))
+
+    def test_server_category_wins_over_dates(self):
+        self.use_api()
+        self.net.api["get_vod_categories"] = [{"category_id": "7", "category_name": "Films | Ajoutés dernièrement"},
+                                              {"category_id": "8", "category_name": "Action"}]
+        calls, opener = [], self.net
+        def spy(req, timeout=None):
+            calls.append(req.full_url)
+            return opener(req, timeout)
+        recent = self.make()
+        recent.opener = spy
+        names, origin = recent._api_names("movie")
+        self.assertIn("Ajoutés dernièrement", origin)
+        self.assertTrue(names and calls[-1].endswith("action=get_vod_streams&category_id=7"))
+
+    def test_newest_first_even_when_the_answer_is_cut_in_pieces(self):
+        entries = [{"name": f"Été {n}", "added": str(n), "plot": "}],[{\"é" * 9} for n in range(500)]
+        raw = json.dumps(entries, ensure_ascii=False).encode()
+        for size in (7, 4096):
+            stream = io.BytesIO(raw)
+            got = playlist.newest_names(iter(lambda: stream.read(size), b""), "added", 3)
+            self.assertEqual(got, ["Été 499", "Été 498", "Été 497"])
+        self.assertEqual(playlist.newest_names([b'{"user_info":{"auth":0}}'], "added", 3), [])
+        self.assertEqual(playlist.newest_names([b""], "added", 3), [])
+
+    def test_status_says_why_without_the_address(self):
+        recent = self.make()
+        self.net.fail = True
+        recent.refresh()
+        self.assertIn("illisible", recent.status)
+        self.assertNotIn("exemple.test", recent.status)
+        self.net.fail = False
+        recent.refresh()
+        self.assertIn("1 films, 1 séries", recent.status)
+
+    def test_quotes_kept_by_the_env_file_are_ignored(self):
+        self.assertEqual(self.make(url=f"'{SECRET}'").url, SECRET)
 
     def test_not_configured(self):
         recent = self.make(url="")

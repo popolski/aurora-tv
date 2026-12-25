@@ -1,14 +1,19 @@
 """« Ajoutés dernièrement » : titres récents de la liste M3U de l'utilisateur.
 
-Le service lit la liste (adresse PLAYLIST_URL du fichier .env), garde seulement les
-catégories de type « Ajoutés dernièrement », et cherche chaque titre sur TMDB pour obtenir
+Adresse de la liste : PLAYLIST_URL du fichier .env. Si elle est de type Xtream
+(get.php?username=…&password=…), le service demande au même serveur ses catégories et les dates
+d'ajout (player_api.php), comme le font les apps de lecture ; sinon il lit la liste M3U et garde
+les catégories de type « Ajoutés dernièrement ». Chaque titre est cherché sur TMDB pour obtenir
 son identifiant IMDb. Aurora ne reçoit que des titres : ni l'adresse de la liste, qui
 contient les identifiants de l'utilisateur, ni les liens de lecture. L'adresse n'est jamais
 écrite sur le disque ni dans les journaux.
 
 Vérification sur le NAS : sudo docker exec aurora-trailers python /app/playlist.py
 """
+import codecs
 import collections
+import heapq
+import http.client
 import json
 import os
 import re
@@ -16,6 +21,7 @@ import threading
 import time
 import unicodedata
 import urllib.error
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
@@ -26,6 +32,8 @@ RETRY = 30 * 60
 FOUND_TTL = 30 * 86400
 UNKNOWN_TTL = 3 * 86400            # titre inconnu de TMDB : nouvel essai après 3 jours
 MAX_TITLES = 60                    # par type, après regroupement des versions
+MAX_CANDIDATES = 150               # titres cherchés : une partie est inconnue de TMDB
+MAX_NAMES = 1500                   # noms récents demandés au serveur : beaucoup de versions d'un même titre
 MAX_BYTES = 800 * 1024 * 1024
 MAX_SECONDS = 15 * 60
 
@@ -33,7 +41,7 @@ ATTR_RE = re.compile(r'([A-Za-z0-9_-]+)="([^"]*)"')
 EPISODE_RE = re.compile(r"[\s\-–(\[]*\b(?:S\d{1,2}\s*[EÉ]\d{1,4}|S\d{1,2}$|\d{1,2}x\d{2,3}\b|Saison\s*\d+|Season\s*\d+).*$", re.I)
 # Étiquettes de langue ou de qualité ; en majuscules seulement (« En corps » n'est pas « EN »).
 TAG = r"(?:FR|VF|VFF|VFQ|VFI|VO|VOST|VOSTFR|MULTI|EN|TRUEFRENCH|FRENCH|4K|UHD|FHD|HD|SD|HDR|HDR10|DV|HEVC|H265|X265|3D|NEW)"
-PREFIX_RE = re.compile(rf"^[\s\[(|┃│]*{TAG}(?:[\s/+_\-]+{TAG})*\s*[\])|┃│:\-–]+\s*")
+PREFIX_RE = re.compile(rf"^[\s\[(|┃│]*{TAG}(?:[\s/+_\-]+{TAG})*\s*[^\w\s(\[]+\s*")
 SUFFIX_RE = re.compile(rf"[\s\-–|┃│]+{TAG}$")
 TAG_GROUP_RE = re.compile(rf"[\[(]\s*{TAG}(?:[\s/+_,\-]+{TAG})*\s*[\])]")
 YEAR_GROUP_RE = re.compile(r"[\[(]\s*((?:19|20)\d{2})\s*[\])]")
@@ -102,9 +110,50 @@ def parse_entries(lines):
             name = group = None
 
 
+def newest_names(chunks, date_key, limit):
+    """Noms des entrées les plus récentes d'un tableau JSON lu par morceaux : la réponse peut
+    peser des dizaines de Mo, on ne garde en mémoire que `limit` entrées."""
+    decoder, utf8 = json.JSONDecoder(), codecs.getincrementaldecoder("utf-8")("replace")
+    newest, buffer, started, order = [], "", False, 0
+    for chunk in chunks:
+        buffer += utf8.decode(chunk)
+        position = 0
+        while True:
+            while position < len(buffer) and buffer[position] in " \r\n\t,":
+                position += 1
+            if position >= len(buffer):
+                break
+            if not started:
+                if buffer[position] != "[":
+                    return []  # message d'erreur du serveur, pas une liste
+                started, position = True, position + 1
+                continue
+            if buffer[position] == "]":
+                break
+            try:
+                entry, position = decoder.raw_decode(buffer, position)
+            except ValueError:
+                break  # entrée coupée : la suite est dans le prochain morceau
+            order -= 1
+            name = entry.get("name") if isinstance(entry, dict) else None
+            if isinstance(name, str) and name.strip():
+                try:
+                    date = int(entry.get(date_key) or 0)
+                except (TypeError, ValueError):
+                    date = 0
+                heapq.heappush(newest, (date, order, name))
+                if len(newest) > limit:
+                    heapq.heappop(newest)
+        buffer = buffer[position:]
+        if len(buffer) > 4 * 1024 * 1024:
+            raise ValueError("réponse illisible")
+    return [name for _, _, name in sorted(newest, reverse=True)]
+
+
 class RecentAdditions:
     def __init__(self, url, finder, cache_dir, groups=(), opener=None, log=print):
-        self.url = (url or "").strip()
+        self.url = (url or "").strip().strip("'\"")
+        self.status = "liste pas encore lue"   # pour /health : jamais d'adresse
         self.finder = finder
         self.groups = [g for g in groups if g.strip()]
         self.path = os.path.join(cache_dir, "playlist.json") if cache_dir else None
@@ -129,27 +178,86 @@ class RecentAdditions:
         with self.lock:
             return list(self.data.get(kind) or []) if self.enabled else []
 
-    def _lines(self):
-        request = urllib.request.Request(self.url, headers={"User-Agent": "Aurora/1.0"})
+    def _read(self, url, by_line):
+        request = urllib.request.Request(url, headers={"User-Agent": "Aurora/1.0"})
         started, size = time.time(), 0
         with self.opener(request, timeout=60) as response:
-            for line in response:
-                size += len(line)
+            for part in response if by_line else iter(lambda: response.read(65536), b""):
+                size += len(part)
                 if size > MAX_BYTES or time.time() - started > MAX_SECONDS:
                     raise ValueError("liste trop longue")
-                yield line
+                yield part
 
-    def _recent(self):
-        """{type: [titres possibles]} des catégories récentes, dans l'ordre de la liste."""
-        out, seen = {"movie": [], "series": []}, set()
-        for group, name, kind in parse_entries(self._lines()):
-            if kind is None or len(out[kind]) >= MAX_TITLES or not is_recent_group(group, self.groups):
-                continue
+    def _lines(self):
+        return self._read(self.url, by_line=True)
+
+    def _api_url(self, action, category=None):
+        """Adresse player_api.php du même serveur, ou None si la liste n'est pas de type Xtream."""
+        parts = urllib.parse.urlsplit(self.url)
+        query = urllib.parse.parse_qs(parts.query)
+        if parts.scheme not in ("http", "https") or not query.get("username") or not query.get("password"):
+            return None
+        wanted = {"username": query["username"][0], "password": query["password"][0], "action": action}
+        if category is not None:
+            wanted["category_id"] = category
+        path = parts.path.rsplit("/", 1)[0] + "/player_api.php"
+        return urllib.parse.urlunsplit((parts.scheme, parts.netloc, path, urllib.parse.urlencode(wanted), ""))
+
+    def _api_names(self, kind):
+        """(noms, origine) d'après le serveur Xtream : catégories « ajoutés dernièrement » si elles
+        existent, sinon dates d'ajout de tout le catalogue. Lève une erreur si l'API ne répond pas."""
+        prefix, listing, date = (("get_series_categories", "get_series", "last_modified") if kind == "series"
+                                 else ("get_vod_categories", "get_vod_streams", "added"))
+        if not self._api_url(listing):
+            return [], ""
+        try:
+            data = json.loads(b"".join(self._read(self._api_url(prefix), by_line=False)))
+        except (OSError, ValueError, http.client.HTTPException):
+            data = []
+        groups = [c for c in data if isinstance(c, dict) and c.get("category_id") is not None
+                  and is_recent_group(str(c.get("category_name") or ""), self.groups)] if isinstance(data, list) else []
+        names = []
+        for group in groups[:6]:
+            names += newest_names(self._read(self._api_url(listing, str(group["category_id"])), by_line=False),
+                                  date, MAX_NAMES)
+        if names:
+            return names, "catégorie " + ", ".join(str(g["category_name"]) for g in groups[:6])
+        return newest_names(self._read(self._api_url(listing), by_line=False), date, MAX_NAMES), "dates d'ajout du serveur"
+
+    @staticmethod
+    def _candidates(kind, names):
+        """Titres possibles de chaque nom, sans doublon (4K, VOSTFR, épisodes…)."""
+        out, seen = [], set()
+        for name in names:
             titles = clean_title(name, series=kind == "series")
-            key = (kind, normalize(titles[0][0]) if titles else "")
+            key = normalize(titles[0][0]) if titles else ""
             if titles and key not in seen:
                 seen.add(key)
-                out[kind].append(titles)
+                out.append(titles)
+                if len(out) >= MAX_CANDIDATES:
+                    break
+        return out
+
+    def _recent(self):
+        """{type: [titres possibles]} : serveur Xtream d'abord, liste M3U pour ce qui manque."""
+        out = {"movie": [], "series": []}
+        for kind in out:
+            try:
+                out[kind] = self._candidates(kind, self._api_names(kind)[0])
+            except (OSError, ValueError, http.client.HTTPException) as e:
+                self.log(f"liste de lecture : API du serveur sans réponse utilisable ({type(e).__name__})")
+        missing = [kind for kind in out if not out[kind]]
+        if missing:
+            names = {kind: [] for kind in missing}
+            try:
+                for group, name, kind in parse_entries(self._lines()):
+                    if kind in names and len(names[kind]) < MAX_NAMES and is_recent_group(group, self.groups):
+                        names[kind].append(name)
+            except (OSError, ValueError, http.client.HTTPException):
+                if len(missing) == len(out):
+                    raise
+            for kind in missing:
+                out[kind] = self._candidates(kind, names[kind])
         return out
 
     def _search(self, kind, titles):
@@ -180,7 +288,7 @@ class RecentAdditions:
             return key, known
         try:
             item = self._search(kind, titles)
-        except (OSError, ValueError):  # URLError et HTTPError comprises
+        except (OSError, ValueError, http.client.HTTPException):  # URLError et HTTPError comprises
             return key, None
         return key, {"item": item, "until": time.time() + (FOUND_TTL if item else UNKNOWN_TTL)}
 
@@ -198,6 +306,11 @@ class RecentAdditions:
                 return r
         return None
 
+    def _failed(self, why):
+        self.status = why
+        self.log(f"ajoutés dernièrement : {why}")
+        return False
+
     def refresh(self):
         """Relit la liste ; en cas d'échec, l'ancienne est gardée. Vrai si tout s'est bien passé."""
         if not self.enabled:
@@ -205,15 +318,12 @@ class RecentAdditions:
         try:
             recent = self._recent()
         except urllib.error.HTTPError as e:
-            self.log(f"liste de lecture : erreur HTTP {e.code}")
-            return False
+            return self._failed(f"liste illisible (erreur HTTP {e.code})")
         except Exception as e:  # noqa: BLE001 (le message peut contenir l'adresse : type seulement)
-            self.log(f"liste de lecture : illisible ({type(e).__name__})")
-            return False
+            return self._failed(f"liste illisible ({type(e).__name__})")
         if not any(recent.values()):
             # Compte expiré, page d'erreur, catégorie renommée… : l'ancienne liste reste.
-            self.log("liste de lecture : aucun titre « ajoutés dernièrement » trouvé")
-            return False
+            return self._failed("aucun titre « ajoutés dernièrement » trouvé dans la liste")
         data, failures = {"known": {}}, 0
         for kind, titles in recent.items():
             with ThreadPoolExecutor(max_workers=4) as pool:
@@ -225,7 +335,7 @@ class RecentAdditions:
                     continue
                 data["known"][key] = entry
                 item = entry["item"]
-                if item and item["imdb"] not in seen:
+                if item and item["imdb"] not in seen and len(data[kind]) < MAX_TITLES:
                     seen.add(item["imdb"])
                     data[kind].append(item)
             self.log(f"ajoutés dernièrement ({kind}) : {len(data[kind])} reconnus sur {len(titles)}")
@@ -235,6 +345,8 @@ class RecentAdditions:
             for kind in recent:
                 if self.data.get(kind):
                     data[kind] = self.data[kind]
+        self.status = (f"{len(data['movie'])} films, {len(data['series'])} séries"
+                       + (f" ; TMDB n'a pas répondu pour {failures} titres" if failures else ""))
         with self.lock:
             self.data = data
             if self.path:
@@ -254,6 +366,26 @@ class RecentAdditions:
         """Résumé lisible pour vérifier la configuration : catégories et noms, jamais d'adresse."""
         if not self.url:
             return "PLAYLIST_URL est absente du fichier .env."
+        out = []
+        for kind, label in (("movie", "films"), ("series", "séries")):
+            try:
+                names, origin = self._api_names(kind)
+            except urllib.error.HTTPError as e:
+                out.append(f"✗ {label} : l'API du serveur répond une erreur HTTP {e.code}")
+                continue
+            except Exception as e:  # noqa: BLE001 (le message peut contenir l'adresse)
+                out.append(f"✗ {label} : API du serveur illisible ({type(e).__name__})")
+                continue
+            if names:
+                out.append(f"✓ {label} : {origin}")
+                for titles in self._candidates(kind, names)[:8]:
+                    out.append(f"    {titles[0][0]} ({titles[0][1] or 'année inconnue'})")
+        if any(line.startswith("✓") for line in out):
+            return "\n".join(out)
+        return "\n".join(out + [self._list_report()])
+
+    def _list_report(self):
+        """Même résumé pour une simple liste M3U."""
         counts, samples = collections.Counter(), collections.defaultdict(list)
         try:
             for group, name, kind in parse_entries(self._lines()):

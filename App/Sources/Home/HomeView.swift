@@ -394,7 +394,8 @@ struct MetaPosterLink: View {
     var onFocus: ((MetaItem) -> Void)?
 
     var body: some View {
-        PosterCard(title: meta.name, imageURL: meta.poster, subtitle: meta.displayYear, shape: meta.posterShape,
+        PosterCard(title: meta.name, imageURL: meta.poster,
+                   fallbackURL: PosterFallback.url(id: meta.id, poster: meta.poster), subtitle: meta.displayYear, shape: meta.posterShape,
                    inCinema: meta.isInCinema, route: .meta(meta),
                    onFocus: onFocus.map { callback in { callback(meta) } })
             .opacity(model.isDimmed(meta) ? 0.45 : 1)
@@ -405,7 +406,8 @@ struct LibraryPosterCard: View {
     let item: LibraryItem
 
     var body: some View {
-        PosterCard(title: item.name, imageURL: item.poster, subtitle: item.type == ContentType.series ? "Série" : "Film",
+        PosterCard(title: item.name, imageURL: item.poster,
+                   fallbackURL: PosterFallback.url(id: item.id, poster: item.poster), subtitle: item.type == ContentType.series ? "Série" : "Film",
                    shape: item.posterShape, route: .meta(item.previewMeta))
     }
 }
@@ -431,7 +433,8 @@ struct ContinueWatchingCard: View {
     }
 
     var body: some View {
-        PosterCard(title: item.name, imageURL: item.poster, subtitle: subtitle, shape: item.posterShape,
+        PosterCard(title: item.name, imageURL: item.poster,
+                   fallbackURL: PosterFallback.url(id: item.id, poster: item.poster), subtitle: subtitle, shape: item.posterShape,
                    progress: item.state.progress, route: .meta(item.previewMeta))
         .contextMenu {
             Button("Retirer de « Continuer à regarder »", role: .destructive) {

@@ -5,6 +5,8 @@ import LanterneCore
 struct PosterCard: View {
     let title: String
     let imageURL: URL?
+    /// Affiche de secours si celle de l'addon manque ou ne se charge pas.
+    var fallbackURL: URL?
     var subtitle: String?
     var shape: PosterShape = .poster
     var progress: Double?
@@ -40,7 +42,7 @@ struct PosterCard: View {
 
     private var artwork: some View {
         ZStack(alignment: .bottomLeading) {
-            RemoteImage(url: imageURL, maxPixel: Int(size.height * 2)) {
+            RemoteImage(url: imageURL, maxPixel: Int(size.height * 2), fallback: fallbackURL) {
                 PosterPlaceholder(title: title)
             }
             .frame(width: size.width, height: size.height)

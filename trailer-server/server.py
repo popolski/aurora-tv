@@ -421,6 +421,7 @@ def make_handler(cache, localizer=None, backups=None, finder=None, recent=None):
                     "backup": True,
                     "discovery": finder.enabled,
                     "playlist": recent.enabled,
+                    "playlistStatus": recent.status if recent.enabled else "PLAYLIST_URL ou clé TMDB absente",
                     "recentMovies": len(recent.items("movie")),
                     "recentSeries": len(recent.items("series")),
                     "ytdlp": ytdlp_version(),
