@@ -24,6 +24,8 @@ struct BackdropCard: View {
     var badge: String?
     var route: Route?
     var action: (() -> Void)?
+    /// Titre en cours : le clic (`action`) reprend la lecture, la fiche passe dans le menu d'appui long.
+    var resuming: MetaItem?
     var onFocus: (() -> Void)?
 
     @FocusState private var focused: Bool
@@ -42,6 +44,7 @@ struct BackdropCard: View {
         .onChange(of: focused) { _, isFocused in
             if isFocused { onFocus?() }
         }
+        .titleActions(resuming ?? route?.title, inProgress: resuming != nil)
         .accessibilityLabel(Text(title))
         .task(id: logoURL) {
             guard let logoURL else { return }
@@ -242,31 +245,20 @@ struct RotationDots: View {
 /// Puces d'information : type · année · genres · durée · note. Seulement ce qui existe.
 struct MetaChips: View {
     let meta: MetaItem
-    /// Genres dans la ligne (sur la fiche, ils ont leur propre groupe « Genres »).
-    var showGenres = true
 
     private var items: [String] {
         var out: [String] = [meta.type == ContentType.series ? "Série" : (meta.type == ContentType.movie ? "Film" : ContentTypeLabel.label(for: meta.type))]
         if let year = meta.displayYear { out.append(year) }
-        if showGenres { out += meta.genres.prefix(2).map(Localize.genre) }
-        if let runtime = meta.runtime { out.append(runtime) }
+        out += meta.genres.prefix(2).map(Localize.genre)
+        if let runtime = meta.runtimeLabel { out.append(runtime) }
         return out
-    }
-
-    /// « Au cinéma » (estimation d'après la date de sortie) ou date de sortie en salle à venir.
-    private var cinema: String? {
-        switch meta.cinemaStatus() {
-        case .inTheaters: return "Au cinéma"
-        case .upcoming(let date): return "Au cinéma le \(date.formatted(.dateTime.day().month(.abbreviated)))"
-        case nil: return nil
-        }
     }
 
     var body: some View {
         HStack(spacing: 10) {
             ForEach(items, id: \.self) { Chip(text: $0) }
             if let note = RatingBadge.display(meta.imdbRating) { ImdbScoreBox(rating: note) }
-            if let cinema { Chip(text: cinema, systemImage: "popcorn", tint: Theme.accent) }
+            if let cinema = meta.cinemaLabel { Chip(text: cinema, systemImage: "popcorn", tint: Theme.accent) }
         }
         .foregroundStyle(Theme.textPrimary)
     }
@@ -288,67 +280,8 @@ struct ImdbScoreBox: View {
         .padding(.horizontal, 12).padding(.vertical, 6)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color(red: 0.96, green: 0.77, blue: 0.09).opacity(0.12)))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(red: 0.96, green: 0.77, blue: 0.09).opacity(0.7), lineWidth: 1.5))
+        // Taille propre : sinon la rangée de puces la comprimait et le logo devenait « IM… ».
+        .fixedSize()
         .accessibilityLabel(Text("Note IMDb \(rating)"))
-    }
-}
-
-/// Intitulé discret (« GENRES ») au-dessus d'une rangée de puces.
-struct LabeledChips: View {
-    let label: String
-    let values: [String]
-    var limit = 3
-    /// Rend chaque valeur cliquable (ex. filmographie d'un acteur).
-    var route: ((String) -> Route?)?
-
-    var body: some View {
-        if !values.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(label.uppercased())
-                    .font(.manrope(15, .heavy))
-                    .tracking(1.6)
-                    .foregroundStyle(Theme.textTertiary)
-                HStack(spacing: 8) {
-                    ForEach(Array(values.prefix(limit)), id: \.self) { value in
-                        if let destination = route?(value) {
-                            NavigationLink(value: destination) { Text(value).lineLimit(1) }
-                                .buttonStyle(ChipButtonStyle())
-                        } else {
-                            Text(value)
-                                .font(.manrope(18, .bold))
-                                .lineLimit(1)
-                                .foregroundStyle(Theme.textPrimary)
-                                .padding(.horizontal, 14).padding(.vertical, 6)
-                                .background(Capsule().fill(Color.white.opacity(0.12)))
-                                .overlay(Capsule().strokeBorder(Color.white.opacity(0.2), lineWidth: 1))
-                        }
-                    }
-                }
-                .focusGroup()
-            }
-        }
-    }
-}
-
-/// Puce focalisable : même aspect que les puces d'information, blanche au focus.
-struct ChipButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        ChipBody(configuration: configuration)
-    }
-
-    private struct ChipBody: View {
-        let configuration: ButtonStyleConfiguration
-        @Environment(\.isFocused) private var isFocused
-
-        var body: some View {
-            configuration.label
-                .font(.manrope(18, .bold))
-                .foregroundStyle(isFocused ? Theme.onFocus : Theme.textPrimary)
-                .padding(.horizontal, 14).padding(.vertical, 6)
-                .background(Capsule().fill(isFocused ? Color.white : Color.white.opacity(0.12)))
-                .overlay(Capsule().strokeBorder(Color.white.opacity(isFocused ? 0 : 0.2), lineWidth: 1))
-                .scaleEffect(configuration.isPressed ? 0.96 : (isFocused ? 1.08 : 1))
-                .shadow(color: .black.opacity(isFocused ? 0.35 : 0), radius: 10, y: 4)
-                .animation(.easeOut(duration: 0.15), value: isFocused)
-        }
     }
 }

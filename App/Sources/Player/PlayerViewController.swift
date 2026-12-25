@@ -290,28 +290,29 @@ enum PlayerPresenter {
     private static weak var current: PlayerViewController?
 
     static func present(_ context: PlaybackContext, app: AppModel) {
-        guard current == nil, let presenter = topViewController() else {
+        guard current == nil, let presenter = ScreenPresenter.topViewController() else {
             LogChannel("player").warning("présentation du lecteur impossible (déjà ouvert ou fenêtre absente)")
             return
         }
         let session = PlayerSession(context: context, app: app)
         let controller = PlayerViewController(session: session, skipInterval: app.settings.playback.skipInterval)
         controller.modalPresentationStyle = .fullScreen
-        session.onClose = { [weak controller, weak app] in
+        session.onClose = { [weak controller, weak app, weak session] in
+            let followUp = session?.followUp
+            current = nil
             if let controller, controller.presentingViewController != nil {
-                controller.dismiss(animated: true)
+                // La suite choisie sur l'écran de fin attend que le lecteur ait quitté l'écran.
+                controller.dismiss(animated: true) {
+                    switch followUp {
+                    case .play(let meta): app?.quickPlay(meta)
+                    case .sheet(let meta): app?.pendingRoute = .meta(meta)
+                    case nil: break
+                    }
+                }
             }
             app?.playbackDidEnd()
         }
         current = controller
         presenter.present(controller, animated: true)
-    }
-
-    private static func topViewController() -> UIViewController? {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.first?.windows.first
-        var top = window?.rootViewController
-        while let presented = top?.presentedViewController { top = presented }
-        return top
     }
 }

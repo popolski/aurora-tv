@@ -18,27 +18,29 @@ final class DetailModel {
     private(set) var reviews: ReviewScores?
     /// Saga du film (Wikidata), si l'œuvre en fait partie.
     private(set) var saga: Saga?
+    /// Titres proches (TMDB par le NAS).
+    private(set) var similar: [DiscoveryItem] = []
+    /// Réalisation et distribution avec photos ; `nil` tant que le NAS n'a pas répondu.
+    private var credits: [CastMember]?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
 
     init(preview: MetaItem) {
         self.meta = preview
     }
 
+    /// Avec photos si le NAS les connaît, sinon les noms donnés par l'addon.
+    var people: [CastMember] { credits ?? CastMember.fallback(from: meta) }
+
     var isSeries: Bool { meta.type == ContentType.series || meta.isSeries }
     var isInLibrary: Bool { libraryItem?.isInLibrary ?? false }
 
+    private var target: PlayTarget? { NextEpisode.playTarget(meta: meta, item: libraryItem, watched: watched) }
+
     /// Vidéo visée par le bouton principal (reprise, épisode suivant, ou premier épisode).
-    var targetVideo: MetaVideo? {
-        guard isSeries else { return nil }
-        return NextEpisode.resumeTarget(item: libraryItem, videos: meta.videos, watched: watched)
-    }
+    var targetVideo: MetaVideo? { target?.video }
 
     /// Identifiant de la vidéo à lire : épisode cible, `defaultVideoId`, ou l'id du film.
-    var targetVideoID: String? {
-        if isSeries { return targetVideo?.id }
-        if let only = meta.videos.first, meta.videos.count == 1, meta.type != ContentType.movie { return only.id }
-        return meta.defaultVideoID ?? meta.id
-    }
+    var targetVideoID: String? { target?.videoID }
 
     var episodesInSelectedSeason: [MetaVideo] {
         guard let season = selectedSeason ?? meta.seasons.first else { return [] }
@@ -72,19 +74,26 @@ final class DetailModel {
             if let self, self.selectedSeason == nil {
                 self.selectedSeason = self.targetVideo?.season ?? self.meta.seasons.first
             }
-            if let self, !app.isUITest || app.isDemo, self.meta.id.hasPrefix("tt") {
-                let scores = await app.reviews.scores(imdbID: self.meta.id)
-                if !scores.isEmpty { self.reviews = scores }
-            }
-            if let self, !self.isSeries, !app.isUITest || app.isDemo, FilmographyClient.isIMDbID(self.meta.id) {
-                // Wikidata d'abord ; sinon collection TMDB (service du NAS, clé TMDB requise).
-                var saga = await app.sagas.saga(forIMDb: self.meta.id)
-                if saga == nil, let server = app.settings.trailers.server {
-                    saga = await app.discovery.collection(server: server, id: self.meta.id)
-                }
-                self.saga = saga
-            }
+            await self?.loadSurroundings(app: app)
         }
+    }
+
+    /// Ce qui entoure le titre : distribution, critique, saga, titres similaires. Demandés
+    /// ensemble, affichés dès qu'ils arrivent.
+    private func loadSurroundings(app: AppModel) async {
+        guard !app.isUITest || app.isDemo, FilmographyClient.isIMDbID(meta.id) else { return }
+        let meta = self.meta
+        async let scores = app.reviews.scores(imdbID: meta.id)
+        async let saga = isSeries ? nil : app.saga(for: meta.id)
+        async let similar = app.similar(to: meta)
+        if let server = app.settings.trailers.server {
+            let people = await app.discovery.credits(server: server, id: meta.id, type: meta.type)
+            if !people.isEmpty { credits = people }
+        }
+        self.similar = await similar
+        let notes = await scores
+        if !notes.isEmpty { reviews = notes }
+        self.saga = await saga
     }
 
     func refreshLibrary(app: AppModel) async {

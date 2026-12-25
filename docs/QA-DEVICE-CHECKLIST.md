@@ -80,6 +80,11 @@ Pour chaque ligne, comparer « Annoncé » et « Détecté » dans Informations.
 | E4 | Recherche (clavier tvOS) : résultats par catalogue | |
 | E5 | Réglages : toutes les options atteignables et modifiables | |
 | E6 | Connexion par code QR depuis un téléphone | |
+| E7 | « Continuer à regarder » : un clic reprend au bon endroit, avec la même source ; Menu pendant l'attente revient à l'affiche | |
+| E8 | Appui long sur une affiche : menu complet ; « Lire » et « Bande-annonce » s'ouvrent bien une fois le menu refermé | |
+| E9 | Fiche : flèche bas vers les acteurs, la saga, les titres similaires ; retour aux boutons : le haut de la fiche réapparaît | |
+| E10 | Ma liste : tri par note puis par durée, le focus ne saute pas pendant la lecture des fiches | |
+| E11 | Fin d'un film : proposition affichée, « Lire » et « Voir la fiche » fonctionnent | |
 
 ## F. Stabilité
 

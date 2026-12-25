@@ -16,6 +16,8 @@ nonisolated struct PlaybackContext: Identifiable {
     var startPosition: TimeInterval?
     /// Toutes les sources trouvées pour cette vidéo (changement de source en cours de lecture).
     var alternatives: [RankedSource] = []
+    /// Lecture directe : liste complète, quand la lecture a commencé avant la réponse de tous les addons.
+    var lateAlternatives: Task<[RankedSource], Never>?
 }
 
 /// Médias de test embarqués (mires générées avec FFmpeg, libres de droits).
@@ -88,6 +90,12 @@ final class AppModel {
     var history: [LibraryItem] = []
     /// Films déjà vus (bibliothèque et historique), pour estomper ou masquer dans les catalogues.
     private(set) var watchedMovieIDs: Set<String> = []
+    /// Titres de Ma liste, pour le menu des affiches.
+    private(set) var libraryIDs: Set<String> = []
+    /// Page à ouvrir dans l'onglet affiché (demandée depuis un menu ou la lecture directe).
+    var pendingRoute: Route?
+    /// Message bref à montrer (« Pas de bande-annonce pour ce titre »).
+    var notice: String?
     var session: StremioSession?
     var syncState: AccountService.SyncState = .idle
     var isBootstrapped = false
@@ -234,6 +242,7 @@ final class AppModel {
         history = await library.history()
         watchedMovieIDs = Set((libraryItems + history + continueWatching)
             .filter { $0.type == ContentType.movie && $0.isWatched }.map(\.id))
+        libraryIDs = Set(libraryItems.map(\.id))
         libraryRevision &+= 1
         if !isUITest, settings.topShelfSource != .latest { publishTopShelf() }
     }
@@ -265,6 +274,13 @@ final class AppModel {
         PlayerPresenter.present(context, app: self)
     }
 
+    /// Lecture directe : reprend la dernière source utilisée, ou choisit la meilleure.
+    func quickPlay(_ meta: MetaItem) {
+        guard playback == nil else { return }
+        log.info("lecture directe demandée : \(meta.name)")
+        LaunchPresenter.present(meta, app: self)
+    }
+
     /// Appelé à la fermeture du lecteur : envoie la progression au compte.
     func playbackDidEnd() {
         playback = nil
@@ -272,6 +288,57 @@ final class AppModel {
             await library.flush()
             await account.pushLibraryChanges()
         }
+    }
+
+    // MARK: Actions des affiches (menu d'appui long)
+
+    func setInLibrary(_ inLibrary: Bool, _ meta: MetaItem) {
+        Task {
+            if inLibrary { await library.addToLibrary(LibraryMetaRef(meta)) } else { await library.removeFromLibrary(meta.id) }
+        }
+    }
+
+    func setWatched(_ watched: Bool, _ meta: MetaItem) {
+        Task { await library.markWatched(LibraryMetaRef(meta), watched: watched) }
+    }
+
+    func dismissFromContinueWatching(_ id: String) {
+        Task { await library.dismissFromContinueWatching(id) }
+    }
+
+    /// Bande-annonce plein écran d'une affiche : les catalogues ne donnent pas toujours son
+    /// identifiant, la fiche est alors demandée.
+    func showTrailer(_ meta: MetaItem) {
+        Task {
+            var full = meta
+            if TrailerLink.firstValidID(in: meta) == nil {
+                let aggregator = self.aggregator, addons = self.addons
+                let detail = try? await withDeadline(seconds: 6) {
+                    try await aggregator.meta(type: meta.type, id: meta.id, addons: addons)
+                }
+                if let detail { full = meta.merged(withDetail: detail) }
+            }
+            guard let url = TrailerService.url(for: full, settings: settings) else {
+                notice = "Pas de bande-annonce connue pour « \(full.name) »."
+                return
+            }
+            ScreenPresenter.whenSettled { _ in TrailerPresenter.present(url, title: full.name, app: self) }
+        }
+    }
+
+    // MARK: Découverte
+
+    /// Saga d'un film : Wikidata d'abord, sinon collection TMDB (service du NAS, clé requise).
+    func saga(for id: String) async -> Saga? {
+        if let saga = await sagas.saga(forIMDb: id) { return saga }
+        guard let server = settings.trailers.server else { return nil }
+        return await discovery.collection(server: server, id: id)
+    }
+
+    /// Titres proches (TMDB, par le NAS).
+    func similar(to meta: MetaItem) async -> [DiscoveryItem] {
+        guard let server = settings.trailers.server else { return [] }
+        return await discovery.recommendations(server: server, id: meta.id, type: meta.type)
     }
 }
 

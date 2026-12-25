@@ -84,17 +84,27 @@ Détails techniques : [DEPLOYMENT.md](DEPLOYMENT.md).
   traits en bas à droite montrent où on en est. Dès que vous bougez, il revient au titre
   sélectionné.
 - **Les rangées**, de haut en bas :
-  - **Continuer à regarder** : titres en cours, avec la progression ;
+  - **Continuer à regarder** : titres en cours, avec la progression ; **un clic reprend la
+    lecture tout de suite**, sans passer par la fiche ;
   - **Cette semaine** : épisodes des séries de votre liste sortis depuis hier ou à paraître
     dans les 7 jours (« S2E5 · Jeudi », « Disponible ») ;
   - **Ma liste** ;
+  - **Films ajoutés dernièrement** et **Séries ajoutées dernièrement**, si votre liste M3U est
+    configurée sur le NAS : seulement ce que vos addons proposent (voir la section 4) ;
   - puis les catalogues de vos addons (réglables dans Réglages › Accueil).
 - **Pastilles** sur les cartes : note IMDb (en haut à gauche), « Nouvel épisode », pop-corn
   pour un film probablement encore au cinéma (sorti depuis moins de 60 jours).
 
 ![Rangées de l'accueil](screenshots/02-accueil-rangees.jpg)
 
-Astuce : appui long sur une carte de « Continuer à regarder » pour la retirer de la rangée.
+**Appui long sur une affiche**, partout dans Aurora : **Lire**, ajouter à **Ma liste** ou l'en
+retirer, marquer un film **vu** ou non vu, **Bande-annonce**. Dans « Continuer à regarder », le
+menu propose aussi **Voir la fiche** et le retrait de la rangée.
+
+**Touche Lecture/Pause** sur une affiche : lance le titre directement. Aurora reprend la source de
+la dernière fois si un addon la propose encore, sinon la meilleure selon vos réglages (langue,
+qualité). Pour une série, c'est l'épisode en cours, sinon le suivant. L'écran d'attente permet
+d'annuler (Menu) ou de **choisir la source** soi-même.
 
 - **Parce que vous avez regardé…** : rangée de titres proches du dernier film ou de la dernière
   série regardés (recommandations TMDB, via le service du NAS et sa clé TMDB) ; les films déjà
@@ -127,19 +137,22 @@ Astuce : appui long sur une carte de « Continuer à regarder » pour la retirer
 
 ![Fiche d'un film](screenshots/05-fiche-film.jpg)
 
-- **Informations** : type, année, durée, note IMDb encadrée, puce « Au cinéma » si le film est
-  récent, notes **Rotten Tomatoes** et **Metacritic** (d'après Wikidata, quand elles existent),
-  groupes **Genres**, **Réalisation**, **Avec**, résumé ; un résumé long se termine par « PLUS » :
-  sélectionnez-le pour lire le texte complet (Menu pour revenir).
+- **Informations** sur une seule ligne : année, durée, genres, note IMDb, notes **Rotten
+  Tomatoes** et **Metacritic** (d'après Wikidata, quand elles existent), « Au cinéma » si le film
+  est récent. Puis le résumé ; s'il est long, il se termine par « PLUS » : sélectionnez-le pour
+  lire le texte complet (Menu pour revenir).
 - **Saga** : si le film fait partie d'une série de films (Wikidata, sinon « collection » TMDB
   via le service du NAS), une rangée « Saga » sous
   les boutons montre toutes les œuvres dans l'ordre (rang de la saga, sinon date), la fiche
   actuelle signalée et les films déjà vus estompés ; flèche vers le bas pour l'atteindre.
-- **Filmographie** : depuis les boutons, **flèche vers le haut** pour atteindre les noms de
-  **Réalisation** et **Avec** ; un clic ouvre la filmographie de la personne (films puis séries,
+- **Réalisation et distribution** : sous les boutons, **flèche vers le bas**. Les photos et les
+  personnages viennent de TMDB par le service du NAS ; sans lui, les initiales les remplacent.
+  Un clic ouvre la filmographie de la personne (films puis séries,
   du plus récent au plus ancien, d'après Wikidata). Chaque affiche ouvre la fiche, avec les
   sources de vos addons. La personne est retrouvée parmi la distribution de la fiche d'origine :
   pas de confusion entre homonymes. Disponible pour les fiches avec un identifiant IMDb.
+- **Titres similaires** : tout en bas, les recommandations TMDB (service du NAS). Ces titres ne sont
+  pas filtrés : vos addons ne les proposent pas forcément.
 - **Boutons** :
   - **Lire** / **Reprendre · 52:10**, et un bouton rond ↺ pour **reprendre depuis le début**
     s'il y a une reprise ;
@@ -170,10 +183,11 @@ Astuce : appui long sur une carte de « Continuer à regarder » pour la retirer
   CAM/TS et des sources non lisibles.
 - **Filtres** : **Qualité**, **Langue**, **Addon** (avec le nombre de sources par option),
   **HDR / DV**, **Effacer**. Les compteurs tiennent compte des autres filtres.
-- Chaque source affiche ce qu'annonce l'addon : résolution, HDR, codec, audio, langues, taille,
-  origine, « En cache » (débridage), nombre de pairs ; **Recommandée** sur la meilleure,
-  **Déjà utilisée** sur celle choisie la dernière fois ; et une estimation de lisibilité
-  (native, moteur FFmpeg, via le serveur de streaming, non lisible).
+- Chaque source se lit en trois lignes : **l'essentiel en grand** (« 4K · VF · Dolby Vision »),
+  puis qualité, codec, audio et taille, puis le nom du fichier en petit. Ce sont les annonces de
+  l'addon. **Recommandée** signale la meilleure, **Déjà utilisée** celle de la dernière fois ; à
+  droite, une estimation de lisibilité (native, moteur FFmpeg, via le serveur de streaming, non
+  lisible).
 - **Débrideur** : sous le nom de l'addon, le service qui fournit le lien (AllDebrid, TorBox,
   Real-Debrid…), en vert s'il l'annonce en cache. Déduit de l'étiquette de l'addon (« [AD+] »,
   « TorBox »…) ou de l'adresse du lien (Frenchio : « /resolve/alldebrid/… »). Aussi dans
@@ -214,6 +228,10 @@ Astuce : appui long sur une carte de « Continuer à regarder » pour la retirer
   connu, sinon 60 s avant la fin, réglable), avec un compte à rebours si la lecture
   automatique est activée. Les sources de l'épisode suivant sont **cherchées pendant le
   générique** : l'épisode s'ouvre sans repasser par « Recherche de sources… ».
+
+- **Fin d'un film** (ou du dernier épisode d'une série) : Aurora propose **la suite de la saga**
+  si vous ne l'avez pas vue, sinon un titre proche, vérifié auprès de vos addons. **Lire** le lance,
+  **Voir la fiche** l'ouvre, **Fermer** quitte le lecteur.
 
 ![Audio et sous-titres](screenshots/11-pistes.jpg)
 
@@ -258,7 +276,12 @@ rester sur un écran noir, et propose de réessayer avec le lecteur système.
 
 ![Ma liste](screenshots/08-ma-liste.jpg)
 
-- **Ma liste** : tous les titres ajoutés, synchronisés avec Stremio.
+- **Ma liste** : tous les titres ajoutés, synchronisés avec Stremio, sur le même fond immersif que
+  Films et Séries. Quatre vues : **En cours** (un clic reprend la lecture), **Films**, **Séries**,
+  **Historique**.
+- **Tri** des films et des séries : **Ajout récent**, **Mieux notés** (IMDb), **Plus courts**. Les
+  deux derniers lisent d'abord la fiche de chaque titre ; l'avancement s'affiche en haut, et
+  l'ordre change une fois la lecture finie.
 - **Au hasard** (« Je ne sais pas quoi regarder ») : un titre de Ma liste tiré au sort, avec
   son résumé et son image. Filtres : films et séries, films, séries ; durée « peu importe »,
   « moins de 1 h 30 », « moins de 2 h » (pour une série : la durée d'un épisode). Les films déjà

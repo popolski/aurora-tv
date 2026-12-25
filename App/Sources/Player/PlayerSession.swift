@@ -18,6 +18,8 @@ final class PlayerSession {
         case ended
     }
 
+    enum FollowUp { case play(MetaItem), sheet(MetaItem) }
+
     enum Panel: Equatable { case tracks, subtitleSync, sources, timer, info }
 
     private(set) var context: PlaybackContext
@@ -30,6 +32,10 @@ final class PlayerSession {
     private(set) var fallbackNotice: String?
     private(set) var nextEpisode: MetaVideo?
     private(set) var nextCountdown: Int?
+    /// Fin d'un film (ou d'une série) : suite de la saga ou titre proche, disponible avec les addons.
+    private(set) var suggestion: AfterFilm.Suggestion?
+    /// À ouvrir une fois le lecteur fermé (choix de l'écran de fin).
+    @ObservationIgnored private(set) var followUp: FollowUp?
     /// Encart « Épisode suivant » affiché pendant le générique (avant la fin du fichier).
     private(set) var upNext: MetaVideo?
     private(set) var scrubTarget: TimeInterval?
@@ -83,6 +89,9 @@ final class PlayerSession {
     @ObservationIgnored private var remoteCommands: RemoteCommands?
     @ObservationIgnored private var backButton = PlayerBackButton()
     @ObservationIgnored private var fallback: SourceFallback
+    @ObservationIgnored private var lateSources: Task<Void, Never>?
+    @ObservationIgnored private var waitingForLateSources = false
+    @ObservationIgnored private var suggestionTask: Task<Void, Never>?
     /// Le moteur a accepté la source en cours : avant cela, son état (erreur, fin) peut encore
     /// être celui de la source précédente.
     @ObservationIgnored private var loadAccepted = false
@@ -109,6 +118,20 @@ final class PlayerSession {
         self.fallback = SourceFallback(preferredAudioLanguage: app.settings.languages.preferredAudio)
         self.engine = Self.makeEngine(choice: app.settings.playback.engine)
         self.engineName = engine.displayName
+        followLateSources()
+    }
+
+    /// Lecture directe : ajoute les sources des addons qui n'avaient pas encore répondu.
+    private func followLateSources() {
+        guard let pending = context.lateAlternatives else { return }
+        context.lateAlternatives = nil
+        let videoID = context.videoID
+        lateSources = Task { [weak self] in
+            let all = await pending.value
+            guard let self else { return }
+            self.lateSources = nil
+            if !all.isEmpty, self.context.videoID == videoID { self.context.alternatives = all }
+        }
     }
 
     private static func makeEngine(choice: PlayerEngineChoice) -> any PlaybackEngine {
@@ -309,6 +332,7 @@ final class PlayerSession {
         updateSleepTimer(now: now, s: s)
         guard !closed else { return }
         prepareNextIfNeeded(s)
+        prepareSuggestionIfNeeded(s)
         checkUpNext(s)
         accumulateProgress(now: now, s: s)
         autoHideChrome(now: now, s: s)
@@ -557,6 +581,22 @@ final class PlayerSession {
     /// pendant le film, l'écran d'erreur laisse choisir.
     private func sourceFailed(_ message: String) {
         guard !closed else { return }
+        if case .starting = status, let lateSources {
+            // Lecture directe : les autres addons répondent encore, on attend leur liste avant de
+            // choisir la source suivante.
+            guard !waitingForLateSources else { return }
+            waitingForLateSources = true
+            engine.stop()
+            let failed = context.source?.id
+            Task { [weak self] in
+                await lateSources.value
+                guard let self else { return }
+                self.waitingForLateSources = false
+                guard self.context.source?.id == failed else { return }
+                self.sourceFailed(message)
+            }
+            return
+        }
         if case .starting = status, context.localTest == nil, let source = context.source,
            let other = fallback.next(after: source, in: context.alternatives) {
             log.warning("source en échec (\(source.addonName)) : \(message) ; essai automatique \(fallback.attempts)/\(SourceFallback.maxAttempts) → \(other.addonName)")
@@ -586,6 +626,7 @@ final class PlayerSession {
         nextEpisode = next
         upNext = nil
         if let next, sleepTimer != .endOfItem { prepareNextEpisode(next) }
+        if next == nil { findSuggestion() }
         if context.localTest == nil {
             let ref = LibraryMetaRef(context.meta)
             let s = snapshot
@@ -804,6 +845,45 @@ final class PlayerSession {
         let soon = s.duration - s.position <= lead + 45 || creditsStart.map { s.position >= $0 - 30 } == true
         guard soon, let next = NextEpisode.after(videoID: context.videoID, in: context.meta.videos) else { return }
         prepareNextEpisode(next)
+    }
+
+    // MARK: Après le film
+
+    /// Dix minutes avant la fin : la proposition est prête quand le film se termine.
+    private func prepareSuggestionIfNeeded(_ s: EngineSnapshot) {
+        guard suggestionTask == nil, status == .active, s.duration > 600, s.duration - s.position < 600,
+              NextEpisode.after(videoID: context.videoID, in: context.meta.videos) == nil else { return }
+        findSuggestion()
+    }
+
+    /// Premier titre de la liste (suite de la saga, puis titres proches) que les addons proposent.
+    private func findSuggestion() {
+        guard suggestionTask == nil, context.localTest == nil, !app.isUITest,
+              FilmographyClient.isIMDbID(context.meta.id) else { return }
+        let meta = context.meta
+        let app = self.app
+        suggestionTask = Task { [weak self] in
+            async let similar = app.similar(to: meta)
+            let saga = meta.type == ContentType.movie ? await app.saga(for: meta.id) : nil
+            let list = AfterFilm.suggestions(after: meta.id, saga: saga, similar: await similar, watched: app.watchedMovieIDs)
+            for candidate in list.prefix(6) {
+                let answer = await app.availability.check(candidate.meta, addons: app.installedAddons,
+                                                          streamingServer: app.settings.playback.streamingServer,
+                                                          hideCam: app.settings.sources.hideCam)
+                guard let self, !self.closed, !Task.isCancelled else { return }
+                guard answer == .available else { continue }
+                self.suggestion = candidate
+                self.log.info("après ce titre : \(candidate.meta.name) (\(candidate.reason == .similar ? "proche" : "saga"))")
+                return
+            }
+        }
+    }
+
+    /// Ferme le lecteur, puis lance le titre proposé ou ouvre sa fiche.
+    func followSuggestion(play: Bool) {
+        guard let meta = suggestion?.meta else { return }
+        followUp = play ? .play(meta) : .sheet(meta)
+        close()
     }
 
     private func startNextEpisode() {
@@ -1030,7 +1110,8 @@ final class PlayerSession {
         guard !streamRemembered, let source = context.source, context.localTest == nil else { return }
         streamRemembered = true
         let videoID = context.videoID
-        Task { await app.library.rememberStream(videoID: videoID, fingerprint: source.stream.fingerprint) }
+        Task { await app.library.rememberStream(videoID: videoID, fingerprint: source.stream.fingerprint,
+                                                file: source.stream.fileKey) }
     }
 
     private func recordProgress() {
@@ -1082,6 +1163,7 @@ final class PlayerSession {
         auxTask?.cancel()
         nextPreparation?.task.cancel()
         nextPreparation = nil
+        suggestionTask?.cancel()
         ticker?.cancel()
         ticker = nil
         endShuttle()

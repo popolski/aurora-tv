@@ -2,6 +2,7 @@
 
 - recommandations : titres proches d'une fiche (« Parce que vous avez regardé… ») ;
 - collection : saga d'un film selon TMDB, en complément de Wikidata ;
+- distribution : réalisation et acteurs d'une fiche, avec leur photo ;
 - disponibles : films sortis récemment en vidéo (numérique ou physique) dans un pays.
 
 Aurora n'ouvre que des fiches à identifiant IMDb (Cinemeta) : chaque titre TMDB est
@@ -151,6 +152,41 @@ class Discovery:
             return items
 
         return self._cached(f"reco:{kind}:{item_id}", compute)
+
+    def credits(self, item_id, kind, limit=15):
+        """Réalisation (ou création d'une série) puis distribution, avec photos."""
+        if not self.enabled or not localize.ITEM_RE.match(item_id or ""):
+            return None
+
+        def person(raw, role, character=None):
+            return {"name": raw["name"], "role": role, "character": character or None,
+                    "photo": image(raw.get("profile_path"), "w185")}
+
+        def named(items):
+            return [p for p in (items or []) if isinstance(p, dict) and p.get("name")]
+
+        def compute():
+            target = self.loc._tmdb_target(item_id, kind)
+            if not target:
+                return []
+            media, tmdb_id = target
+            if media == "tv":
+                details = self.loc._get(f"/tv/{tmdb_id}", {"language": "fr-FR"})
+                directors = named(details.get("created_by"))
+                data = self.loc._get(f"/tv/{tmdb_id}/aggregate_credits", {"language": "fr-FR"})
+            else:
+                data = self.loc._get(f"/movie/{tmdb_id}/credits", {"language": "fr-FR"})
+                directors = [p for p in named(data.get("crew")) if p.get("job") == "Director"]
+            cast = sorted(named(data.get("cast")), key=lambda p: p.get("order") if isinstance(p.get("order"), int) else 999)
+
+            def character(p):
+                roles = p.get("roles")
+                return p.get("character") or (roles[0].get("character") if isinstance(roles, list) and roles else None)
+
+            return ([person(p, "director") for p in directors[:3]]
+                    + [person(p, "cast", character(p)) for p in cast[:limit]])
+
+        return self._cached(f"credits:{kind}:{item_id}", compute)
 
     def collection(self, item_id):
         if not self.enabled or not localize.ITEM_RE.match(item_id or ""):

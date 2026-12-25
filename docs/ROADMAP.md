@@ -139,3 +139,15 @@ Fait hors liste (04/11/2026) : bandes-annonces en français (VF > VOSTFR > VO, T
 9. Qualification HDR10 / Dolby Vision / Atmos / PGS sur l'Apple TV.
 
 Écarté : vignettes d'aperçu dans la barre de progression (non fournies par le moteur).
+
+## Ergonomie et présentation (validées le 25/12/2026)
+
+1. ✅ Moins d'appuis : reprise en un clic, appui long sur toutes les affiches, touche
+   Lecture/Pause, écran Sources lisible — implémenté (build 111), à valider.
+2. ✅ Présentation : fiche aérée, Ma liste immersive avec tri, choix actif distinct du focus,
+   pastille IMDb jamais coupée — implémenté (build 111), à valider.
+3. ✅ Découverte : « Ajoutés dernièrement » sur l'accueil, titres similaires, fin de film utile —
+   implémenté (build 111), à valider.
+
+Écarté par l'utilisateur : profils multiples. Reporté : chapitres des fichiers MKV.
+Ensuite : AetherEngine 7.85.0, seul dans son build ; licences et documentation.

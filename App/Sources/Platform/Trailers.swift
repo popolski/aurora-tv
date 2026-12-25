@@ -73,7 +73,7 @@ enum TrailerPresenter {
     static func present(_ url: URL, title: String, app: AppModel) {
         // Filet de sécurité : une session dont le lecteur n'est plus affiché est terminée.
         if let current = session, !current.isOnScreen { current.finish() }
-        guard session == nil, app.playback == nil, let top = topViewController() else { return }
+        guard session == nil, app.playback == nil, let top = ScreenPresenter.topViewController() else { return }
         let item = AVPlayerItem(url: url)
         #if os(tvOS)
         // Titre affiché dans la barre du lecteur système (Apple TV).
@@ -93,14 +93,6 @@ enum TrailerPresenter {
         session = newSession
         app.isTrailerPresented = true
         top.present(controller, animated: true) { controller.player?.play() }
-    }
-
-    private static func topViewController() -> UIViewController? {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.first?.windows.first
-        var top = window?.rootViewController
-        while let presented = top?.presentedViewController { top = presented }
-        return top
     }
 }
 

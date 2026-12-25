@@ -119,6 +119,10 @@ struct HomeView: View {
     @State private var appearedAt = Date()
     /// « Parce que vous avez regardé… » (TMDB via le NAS).
     @State private var because: [DiscoveryItem] = []
+    /// « Ajoutés dernièrement » : titres de la playlist que les addons proposent. Petits lots :
+    /// chaque titre demande une réponse à tous les addons, dès l'ouverture de l'app.
+    @State private var recentMovies = AvailableTitlesModel(step: 10, parallel: 3)
+    @State private var recentSeries = AvailableTitlesModel(step: 10, parallel: 3)
 
     private var shown: MetaItem? { (featured ?? home.hero).map { home.enriched[$0.id] ?? $0 } }
 
@@ -211,6 +215,7 @@ struct HomeView: View {
         }
         .task(id: trailerPrefetchKey) { prefetchTrailers() }
         .task(id: "\(becauseSeed?.id ?? "")|\(model.settings.trailers.serverURL)") { await loadBecause() }
+        .task(id: "\(model.isBootstrapped)|\(model.settings.trailers.serverURL)|\(model.installedAddons.count)") { await loadRecent() }
         .onDisappear { trailerURL = nil }
     }
 
@@ -250,6 +255,8 @@ struct HomeView: View {
                     .focused($focusedCard, equals: "list|\(item.id)")
             }
         }
+        recentRow("Films ajoutés dernièrement", recentMovies, key: "recent-films")
+        recentRow("Séries ajoutées dernièrement", recentSeries, key: "recent-series")
         if let seed = becauseSeed, !becauseItems.isEmpty {
             ShelfRow(title: "Parce que vous avez regardé \(seed.name)", items: becauseItems, cardHeight: BackdropCard.height) { item in
                 BackdropCard(title: item.title, imageURL: item.background, fallbackURL: item.poster,
@@ -261,6 +268,29 @@ struct HomeView: View {
         }
         ForEach(home.rows) { row in
             CatalogShelf(row: row, focus: $focusedCard) { meta in focusChanged(meta) }
+        }
+    }
+
+    @ViewBuilder private func recentRow(_ title: String, _ list: AvailableTitlesModel, key: String) -> some View {
+        let titles = model.visibleTitles(list.titles)
+        if !titles.isEmpty {
+            ShelfRow(title: title, subtitle: "Disponibles avec vos addons", items: titles, cardHeight: BackdropCard.height,
+                     onReachEnd: { list.loadMore(app: model) }) { meta in
+                BackdropCard(title: meta.name, imageURL: meta.background, fallbackURL: meta.poster, subtitle: meta.displayYear,
+                             badge: PlaylistAddon.owns(meta.id) ? "Playlist" : nil,
+                             route: .meta(meta), onFocus: { focusChanged(meta) })
+                    .opacity(model.isDimmed(meta) ? 0.45 : 1)
+                    .focused($focusedCard, equals: "\(key)|\(meta.id)")
+            }
+        }
+    }
+
+    private func loadRecent() async {
+        guard model.isBootstrapped, !model.isUITest, let server = model.settings.trailers.server else { return }
+        for (type, list) in [(ContentType.movie, recentMovies), (ContentType.series, recentSeries)] {
+            if case .items(let items) = await model.discovery.recent(server: server, type: type), !Task.isCancelled {
+                list.start(items.map(\.meta), app: model)
+            }
         }
     }
 
@@ -364,7 +394,7 @@ struct CatalogShelf: View {
     }
 }
 
-/// Carte « Continuer à regarder » (paysage, avec progression).
+/// Carte « Continuer à regarder » (paysage, avec progression) : un clic reprend la lecture.
 struct ContinueWatchingBackdrop: View {
     @Environment(AppModel.self) private var model
     let item: LibraryItem
@@ -378,12 +408,7 @@ struct ContinueWatchingBackdrop: View {
                      subtitle: ContinueWatchingCard.subtitle(for: item),
                      progress: item.state.progress, inCinema: meta?.isInCinema ?? false, rating: meta?.imdbRating,
                      badge: meta.map { EpisodeCalendar.hasNewEpisode(series: $0, item: item) } == true ? "Nouvel épisode" : nil,
-                     route: .meta(meta ?? item.previewMeta), onFocus: onFocus)
-            .contextMenu {
-                Button("Retirer de « Continuer à regarder »", role: .destructive) {
-                    Task { await model.library.dismissFromContinueWatching(item.id) }
-                }
-            }
+                     action: { model.quickPlay(meta ?? item.previewMeta) }, resuming: meta ?? item.previewMeta, onFocus: onFocus)
     }
 }
 
@@ -404,17 +429,20 @@ struct MetaPosterLink: View {
 
 struct LibraryPosterCard: View {
     let item: LibraryItem
+    var onFocus: ((MetaItem) -> Void)?
 
     var body: some View {
         PosterCard(title: item.name, imageURL: item.poster,
                    fallbackURL: PosterFallback.url(id: item.id, poster: item.poster), subtitle: item.type == ContentType.series ? "Série" : "Film",
-                   shape: item.posterShape, route: .meta(item.previewMeta))
+                   shape: item.posterShape, route: .meta(item.previewMeta),
+                   onFocus: { onFocus?(item.previewMeta) })
     }
 }
 
 struct ContinueWatchingCard: View {
     @Environment(AppModel.self) private var model
     let item: LibraryItem
+    var onFocus: ((MetaItem) -> Void)?
 
     private var subtitle: String { Self.subtitle(for: item) }
 
@@ -435,12 +463,8 @@ struct ContinueWatchingCard: View {
     var body: some View {
         PosterCard(title: item.name, imageURL: item.poster,
                    fallbackURL: PosterFallback.url(id: item.id, poster: item.poster), subtitle: subtitle, shape: item.posterShape,
-                   progress: item.state.progress, route: .meta(item.previewMeta))
-        .contextMenu {
-            Button("Retirer de « Continuer à regarder »", role: .destructive) {
-                Task { await model.library.dismissFromContinueWatching(item.id) }
-            }
-        }
+                   progress: item.state.progress, action: { model.quickPlay(item.previewMeta) }, resuming: item.previewMeta,
+                   onFocus: { onFocus?(item.previewMeta) })
     }
 }
 
@@ -448,84 +472,6 @@ extension LibraryItem {
     /// Aperçu minimal pour ouvrir la fiche (la fiche complète est rechargée).
     var previewMeta: MetaItem {
         MetaItem(id: id, type: type, name: name, poster: poster, posterShape: posterShape, defaultVideoID: defaultVideoID)
-    }
-}
-
-/// Bandeau de mise en avant en tête d'accueil.
-struct HeroBanner: View {
-    let meta: MetaItem
-
-    var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            RemoteImage(url: meta.background ?? meta.poster, maxPixel: 1920) {
-                Theme.surface
-            }
-            .frame(height: 640)
-            .frame(maxWidth: .infinity)
-            .clipped()
-            .overlay(
-                LinearGradient(colors: [Theme.background.opacity(0.0), Theme.background.opacity(0.65), Theme.background],
-                               startPoint: .top, endPoint: .bottom)
-            )
-            .overlay(
-                LinearGradient(colors: [Theme.background.opacity(0.85), .clear], startPoint: .leading, endPoint: .center)
-            )
-
-            VStack(alignment: .leading, spacing: 18) {
-                if let logo = meta.displayLogo {
-                    RemoteImage(url: logo, maxPixel: 900, contentMode: .fit) {
-                        Text(meta.name).font(.heroTitle).foregroundStyle(Theme.textPrimary)
-                    }
-                    .frame(maxWidth: 700, maxHeight: 180, alignment: .leading)
-                } else {
-                    Text(meta.name).font(.heroTitle).foregroundStyle(Theme.textPrimary).lineLimit(2)
-                }
-                MetaLine(meta: meta)
-                if let description = meta.description {
-                    Text(description)
-                        .font(.bodyLarge)
-                        .foregroundStyle(Theme.textSecondary)
-                        .lineLimit(3)
-                        .frame(maxWidth: 1000, alignment: .leading)
-                }
-                HStack(spacing: 24) {
-                    NavigationLink(value: Route.meta(meta)) {
-                        Label("Voir la fiche", systemImage: "info.circle")
-                    }
-                    .buttonStyle(PillButtonStyle(prominent: true))
-                }
-                .padding(.top, 8)
-            }
-            .padding(.horizontal, Theme.horizontalMargin)
-            .padding(.bottom, 30)
-        }
-        .frame(height: 640)
-        .focusGroup()
-    }
-}
-
-/// Ligne d'informations : année · durée · note · genres. N'affiche que ce qui existe.
-struct MetaLine: View {
-    let meta: MetaItem
-
-    var body: some View {
-        HStack(spacing: 18) {
-            if let year = meta.displayYear { Text(year) }
-            if let runtime = meta.runtime { Text(runtime) }
-            if let rating = meta.imdbRating {
-                HStack(spacing: 6) {
-                    Text("IMDb").font(.badge).padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(RoundedRectangle(cornerRadius: 4).fill(Theme.accent)).foregroundStyle(.black)
-                    Text(rating)
-                }
-                .accessibilityLabel(Text("Note IMDb \(rating)"))
-            }
-            if !meta.genres.isEmpty {
-                Text(meta.genres.prefix(3).map(Localize.genre).joined(separator: " · ")).lineLimit(1)
-            }
-        }
-        .font(.meta)
-        .foregroundStyle(Theme.textSecondary)
     }
 }
 

@@ -33,6 +33,8 @@ public actor LibraryStore {
     private var items: [String: LibraryItem] = [:]
     private var dirty: Set<String> = []
     private var lastStreams: [String: String] = [:]
+    /// Fichier (nom et taille) de la dernière source, quand l'addon le donne.
+    private var lastStreamFiles: [String: String] = [:]
     private var lastStreamOrder: [String] = []
     private let file: any KeyValueStore
     private let mirror: any KeyValueStore
@@ -60,6 +62,7 @@ public actor LibraryStore {
         self.dirty = Set(mirror.decode([String].self, forKey: Self.dirtyKey) ?? [])
         if let streams = mirror.decode(LastStreams.self, forKey: Self.streamsKey) {
             self.lastStreams = streams.map
+            self.lastStreamFiles = streams.files ?? [:]
             self.lastStreamOrder = streams.order
         }
     }
@@ -67,6 +70,8 @@ public actor LibraryStore {
     struct LastStreams: Codable {
         var map: [String: String]
         var order: [String]
+        /// Absent des versions antérieures au build 111.
+        var files: [String: String]?
     }
 
     // MARK: Lecture
@@ -114,6 +119,7 @@ public actor LibraryStore {
     }
 
     public func lastStreamFingerprint(videoID: String) -> String? { lastStreams[videoID] }
+    public func lastStreamFile(videoID: String) -> String? { lastStreamFiles[videoID] }
 
     // MARK: Modifications
 
@@ -224,13 +230,17 @@ public actor LibraryStore {
         commit(item, now: now)
     }
 
-    public func rememberStream(videoID: String, fingerprint: String) {
+    public func rememberStream(videoID: String, fingerprint: String, file: String? = nil) {
         lastStreams[videoID] = fingerprint
+        lastStreamFiles[videoID] = file
         lastStreamOrder.removeAll { $0 == videoID }
         lastStreamOrder.append(videoID)
         if lastStreamOrder.count > 300 {
             let overflow = lastStreamOrder.prefix(lastStreamOrder.count - 300)
-            for key in overflow { lastStreams.removeValue(forKey: key) }
+            for key in overflow {
+                lastStreams.removeValue(forKey: key)
+                lastStreamFiles.removeValue(forKey: key)
+            }
             lastStreamOrder.removeFirst(overflow.count)
         }
         scheduleSave()
@@ -241,6 +251,7 @@ public actor LibraryStore {
         items.removeAll()
         dirty.removeAll()
         lastStreams.removeAll()
+        lastStreamFiles.removeAll()
         lastStreamOrder.removeAll()
         file.set(nil, forKey: Self.fileKey)
         mirror.set(nil, forKey: Self.mirrorKey)
@@ -338,7 +349,7 @@ public actor LibraryStore {
             }
         mirror.encode(Array(recent), forKey: Self.mirrorKey)
         mirror.encode(Array(dirty), forKey: Self.dirtyKey)
-        mirror.encode(LastStreams(map: lastStreams, order: lastStreamOrder), forKey: Self.streamsKey)
+        mirror.encode(LastStreams(map: lastStreams, order: lastStreamOrder, files: lastStreamFiles), forKey: Self.streamsKey)
     }
 
     // MARK: Interne
@@ -409,5 +420,26 @@ public enum NextEpisode {
         }
         let regular = ordered.filter { $0.season != 0 && $0.isReleased(asOf: now) }
         return regular.first { !watched.contains($0.id) } ?? regular.first ?? ordered.first
+    }
+
+    /// Ce que lance le bouton « Lire » d'un titre : épisode à reprendre, vidéo unique, ou le film.
+    public static func playTarget(meta: MetaItem, item: LibraryItem?, watched: Set<String>, now: Date = Date()) -> PlayTarget? {
+        if meta.type == ContentType.series || meta.isSeries {
+            return resumeTarget(item: item, videos: meta.videos, watched: watched, now: now).map { PlayTarget(videoID: $0.id, video: $0) }
+        }
+        if let only = meta.videos.first, meta.videos.count == 1, meta.type != ContentType.movie {
+            return PlayTarget(videoID: only.id, video: nil)
+        }
+        return PlayTarget(videoID: meta.defaultVideoID ?? meta.id, video: nil)
+    }
+}
+
+public struct PlayTarget: Sendable, Hashable {
+    public var videoID: String
+    /// Épisode d'une série.
+    public var video: MetaVideo?
+
+    public init(videoID: String, video: MetaVideo?) {
+        self.videoID = videoID; self.video = video
     }
 }

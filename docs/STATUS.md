@@ -7,7 +7,7 @@ Chaque fonction est évaluée sur quatre niveaux, distincts : **implémentée** 
 
 ✅ fait · 🟡 partiel · ⏳ pas encore vérifié · — sans objet
 
-Dernière mise à jour : 4 novembre 2026, build 52.
+Dernière mise à jour : 25 décembre 2026, build 111.
 
 | Fonction | Implémentée | Compilée | Testée automatiquement | Validée sur l'Apple TV |
 |---|---|---|---|---|
@@ -34,6 +34,13 @@ Dernière mise à jour : 4 novembre 2026, build 52.
 | « Ajoutés dernièrement » limité à ce que les addons proposent ; titres approchants reconnus | ✅ | ✅ (build 109) | ✅ addons, serveur et TMDB simulés | ⏳ |
 | Titres sans fiche IMDb lus depuis la playlist, relayés par le NAS | ✅ | ⏳ | ✅ serveur Xtream simulé (redirection, coupures, plages) | ⏳ |
 | Affiches : second essai sans le cache disque, affiche de secours (metahub), échecs dans les journaux | ✅ | ✅ (build 108) | ✅ essais et choix du secours | ✅ (build 108) ; service d'affiches en panne non identifié |
+| Lecture directe : reprise en un clic, touche Lecture/Pause, « Lire » du menu d'appui long | ✅ | ⏳ | ✅ choix de la source et de l'épisode ; écran d'attente sans test | ⏳ |
+| Appui long sur toutes les affiches (Ma liste, vu, bande-annonce) | ✅ | ⏳ | — | ⏳ |
+| Écran Sources : l'essentiel en grand, nom de fichier en petit | ✅ | ⏳ | ✅ libellés | ⏳ |
+| Fiche : une ligne d'informations, distribution avec photos (TMDB par le NAS), titres similaires | ✅ | ⏳ | ✅ réponses simulées (Swift et Python) | ⏳ |
+| Ma liste : fond immersif, tri par ajout, note ou durée | ✅ | ⏳ | ✅ tri | ⏳ |
+| Accueil : « Films / Séries ajoutés dernièrement », limités aux addons | ✅ | ⏳ | ✅ (même logique que la page Films) | ⏳ |
+| Fin de film : suite de la saga ou titre proche disponible | ✅ | ⏳ | ✅ ordre des propositions | ⏳ |
 | Filmographie depuis « Avec » / « Réalisation » (Wikidata) | ✅ | ⏳ | ✅ réponses simulées | ⏳ |
 | Minuteur de mise en veille, « Êtes-vous toujours là ? » | ✅ | ⏳ | ✅ logique (minuteur, compteur, réglage) | ⏳ |
 | Synchronisation des sous-titres par réplique entendue | ✅ | ⏳ | ✅ calcul du décalage et choix des répliques | ⏳ |

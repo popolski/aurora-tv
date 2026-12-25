@@ -14,6 +14,7 @@ Points d'entrée :
        si possible (VF, sinon VOSTFR, sinon VO ; TMDB, clé TMDB_API_KEY) ; aussi .preview.mp4
   GET  /resolve/<fiche>.json?type=movie&yt=<id>      choix fait pour une fiche (diagnostic)
   GET  /tmdb/recommendations/<fiche>.json?type=movie  titres proches (TMDB, clé requise)
+  GET  /tmdb/credits/<fiche>.json?type=movie          réalisation et distribution, avec photos (clé requise)
   GET  /tmdb/collection/<fiche>.json                 saga d'un film selon TMDB (clé requise)
   GET  /tmdb/available.json?region=FR&days=60        films sortis en vidéo récemment (clé requise)
   POST /backup                 sauvegarde des réglages d'Aurora (JSON, 256 Ko au plus, 10 gardées)
@@ -51,7 +52,7 @@ ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 TOPSHELF_PATH_RE = re.compile(r"^/topshelf/([A-Za-z0-9][A-Za-z0-9:_.-]{0,63})\.jpg$")
 TRAILER_PATH_RE = re.compile(r"^/trailer/([A-Za-z0-9_-]{11})(\.preview)?\.mp4$")
 ITEM_TRAILER_PATH_RE = re.compile(r"^/trailer/for/([A-Za-z0-9][A-Za-z0-9:_.-]{0,63}?)(\.preview)?\.mp4$")
-TMDB_PATH_RE = re.compile(r"^/tmdb/(recommendations|collection)/([A-Za-z0-9][A-Za-z0-9:_.-]{0,63})\.json$")
+TMDB_PATH_RE = re.compile(r"^/tmdb/(recommendations|collection|credits)/([A-Za-z0-9][A-Za-z0-9:_.-]{0,63})\.json$")
 RESOLVE_PATH_RE = re.compile(r"^/resolve/([A-Za-z0-9][A-Za-z0-9:_.-]{0,63})\.json$")
 TMDB_API_KEY = os.environ.get("TMDB_API_KEY", "")
 PREVIEW_START = int(os.environ.get("PREVIEW_START", "5"))
@@ -487,8 +488,9 @@ def make_handler(cache, localizer=None, backups=None, finder=None, recent=None):
                     self._error(HTTPStatus.SERVICE_UNAVAILABLE, "clé TMDB absente (fichier .env du NAS)")
                     return
                 kind, _ = item_query(self.path)
-                if tm.group(1) == "recommendations":
-                    items = finder.recommendations(tm.group(2), kind)
+                if tm.group(1) in ("recommendations", "credits"):
+                    ask = finder.credits if tm.group(1) == "credits" else finder.recommendations
+                    items = ask(tm.group(2), kind)
                     if items is None:
                         self._error(HTTPStatus.BAD_GATEWAY, "TMDB indisponible")
                         return

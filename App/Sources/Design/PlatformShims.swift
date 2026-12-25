@@ -30,6 +30,15 @@ extension View {
         #endif
     }
 
+    /// Touche Lecture/Pause de la télécommande sur l'élément qui a le focus (tvOS).
+    @ViewBuilder func onPlayPauseButton(perform action: @escaping () -> Void) -> some View {
+        #if os(tvOS)
+        onPlayPauseCommand(perform: action)
+        #else
+        self
+        #endif
+    }
+
     /// Élément qui reçoit le focus par défaut dans une portée (tvOS).
     @ViewBuilder func defaultFocusPreferred(_ prefers: Bool = true, in namespace: Namespace.ID) -> some View {
         #if os(tvOS)

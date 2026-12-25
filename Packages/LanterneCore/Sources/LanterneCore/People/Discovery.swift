@@ -25,15 +25,19 @@ public actor DiscoveryClient {
     private let http: any HTTPClient
     private var recommendationsCache: [String: [DiscoveryItem]] = [:]
     private var collectionCache: [String: Saga?] = [:]
+    private var creditsCache: [String: [CastMember]] = [:]
 
     private var recentCache: [String: (at: Date, items: [DiscoveryItem])] = [:]
 
     public init(http: any HTTPClient) { self.http = http }
 
     public static func recommendationsURL(server: URL, id: String, type: String) -> URL? {
+        titleURL(server: server, kind: "recommendations", id: id, type: type)
+    }
+
+    private static func titleURL(server: URL, kind: String, id: String, type: String) -> URL? {
         guard FilmographyClient.isIMDbID(id) else { return nil }
-        let base = server.appendingPathComponent("tmdb").appendingPathComponent("recommendations")
-            .appendingPathComponent("\(id).json")
+        let base = server.appendingPathComponent("tmdb").appendingPathComponent(kind).appendingPathComponent("\(id).json")
         var components = URLComponents(url: base, resolvingAgainstBaseURL: false)
         components?.queryItems = [URLQueryItem(name: "type", value: type == ContentType.series ? "series" : "movie")]
         return components?.url
@@ -85,6 +89,17 @@ public actor DiscoveryClient {
         let items = Self.parseRecommendations(data)
         recommendationsCache[key] = items
         return items
+    }
+
+    /// Réalisation et distribution avec photos ; vide si le NAS ne sait pas répondre.
+    public func credits(server: URL, id: String, type: String) async -> [CastMember] {
+        let key = "\(type):\(id)"
+        if let cached = creditsCache[key] { return cached }
+        guard let url = Self.titleURL(server: server, kind: "credits", id: id, type: type),
+              let data = await fetch(url) else { return [] }
+        let people = CastMember.parse(data)
+        creditsCache[key] = people
+        return people
     }
 
     public func collection(server: URL, id: String) async -> Saga? {

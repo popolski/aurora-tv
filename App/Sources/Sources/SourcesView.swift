@@ -145,7 +145,7 @@ struct SourcesView: View {
                         select(source)
                     } label: {
                         SourceRow(source: source, isBest: index == 0 && source.playability.isPlayable,
-                                  wasUsed: source.stream.fingerprint == model.previousFingerprint)
+                                  wasUsed: model.isPrevious(source))
                     }
                     .buttonStyle(RowButtonStyle())
                     .defaultFocusPreferred(index == 0, in: focusNamespace)
@@ -173,65 +173,33 @@ struct SourcesView: View {
     }
 }
 
-/// Ligne de source : informations annoncées (contour) et compatibilité estimée.
+/// Ligne de source : l'essentiel en grand (« 4K · VF · Dolby Vision »), les détails en dessous,
+/// le nom du fichier en petit. Ce sont des informations annoncées par l'addon, non vérifiées.
 struct SourceRow: View {
     let source: RankedSource
     let isBest: Bool
     let wasUsed: Bool
-    /// Version étroite (panneau de la fiche film).
-    var compact = false
 
     private var t: StreamTraits { source.traits }
 
-    /// Addon, et service de débridage qui fournit le lien s'il est connu (« Frenchio · AllDebrid »).
-    private var origin: String {
-        [source.addonName, t.debrid?.label].compactMap { $0 }.joined(separator: " · ")
-    }
-
     var body: some View {
-        if compact { compactBody } else { fullBody }
-    }
-
-    private var compactBody: some View {
-        HStack(alignment: .top, spacing: 16) {
-            Text(t.resolution?.label ?? "—")
-                .font(.system(size: 24, weight: .heavy))
-                .foregroundStyle(t.resolution == .uhd2160 ? Theme.accent : Theme.textPrimary)
-                .frame(width: 74, alignment: .leading)
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    Text(source.title).font(.system(size: 21, weight: .semibold)).foregroundStyle(Theme.textPrimary).lineLimit(1)
-                    if isBest { Badge(text: "Recommandée", tint: Theme.accent, announced: false) }
-                    if wasUsed { Badge(text: "Déjà utilisée", tint: Theme.success, announced: false) }
-                }
-                badges
-                HStack(spacing: 10) {
-                    Text(origin).font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.textTertiary).lineLimit(1)
-                    playabilityLabel
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .opacity(source.playability.isPlayable ? 1 : 0.55)
-    }
-
-    private var fullBody: some View {
         HStack(alignment: .center, spacing: 26) {
-            Text(t.resolution?.label ?? "—")
-                .font(.system(size: 30, weight: .heavy))
-                .foregroundStyle(t.resolution == .uhd2160 ? Theme.accent : Theme.textPrimary)
-                .frame(width: 110)
-
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 12) {
-                    Text(source.title).font(.system(size: 26, weight: .semibold)).foregroundStyle(Theme.textPrimary).lineLimit(1)
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 14) {
+                    Text(source.headline ?? source.title)
+                        .font(.manrope(30, .heavy)).foregroundStyle(Theme.textPrimary).lineLimit(1)
                     if isBest { Badge(text: "Recommandée", tint: Theme.accent, announced: false) }
                     if wasUsed { Badge(text: "Déjà utilisée", tint: Theme.success, announced: false) }
+                    if t.debridUncached { Badge(text: "Hors cache") }
                 }
-                if let subtitle = source.subtitle {
-                    Text(subtitle).font(.system(size: 21)).foregroundStyle(Theme.textTertiary).lineLimit(2)
+                if !source.details.isEmpty {
+                    Text(source.details.joined(separator: "  ·  "))
+                        .font(.manrope(22, .semibold)).foregroundStyle(Theme.textSecondary).lineLimit(1)
                 }
-                badges
+                if let small {
+                    Text(small).font(.system(size: 18)).foregroundStyle(Theme.textTertiary)
+                        .lineLimit(source.headline == nil ? 2 : 1).truncationMode(.middle)
+                }
             }
             Spacer(minLength: 20)
             VStack(alignment: .trailing, spacing: 8) {
@@ -247,29 +215,11 @@ struct SourceRow: View {
             .frame(maxWidth: 300, alignment: .trailing)
         }
         .opacity(source.playability.isPlayable ? 1 : 0.55)
+        .accessibilityElement(children: .combine)
     }
 
-    @ViewBuilder private var badges: some View {
-        HStack(spacing: 8) {
-            ForEach(t.hdr, id: \.self) { Badge(text: $0.shortLabel, tint: Theme.accent) }
-            if let codec = t.videoCodec { Badge(text: codec.label) }
-            if t.bitDepth10 { Badge(text: "10 bits") }
-            ForEach(t.audioCodecs, id: \.self) { Badge(text: $0.label) }
-            if t.atmos { Badge(text: "Atmos") }
-            if let channels = t.audioChannels { Badge(text: channels) }
-            if t.isMultiAudio { Badge(text: "MULTI", tint: Theme.success) }
-            if let variant = t.frenchVariant { Badge(text: variant, tint: Theme.success) }
-            else if t.hasFrench { Badge(text: "VF", tint: Theme.success) }
-            if t.isVOSTFR { Badge(text: "VOSTFR", tint: Theme.success) }
-            ForEach(t.audioLanguages.filter { $0 != "fr" }.prefix(3), id: \.self) { Badge(text: $0.uppercased()) }
-            if let size = t.sizeLabel { Badge(text: size) }
-            if let q = t.sourceQuality.label { Badge(text: q) }
-            if t.debridCached { Badge(text: "En cache", tint: Theme.success) }
-            if t.debridUncached { Badge(text: "Hors cache") }
-            if let seeders = t.seeders { Badge(text: "👤 \(seeders)") }
-        }
-        .lineLimit(1)
-    }
+    /// Nom du fichier ; pour une source sans information reconnue, le reste de son texte.
+    private var small: String? { source.headline == nil ? source.subtitle : source.technicalName }
 
     @ViewBuilder private var playabilityLabel: some View {
         switch source.playability {

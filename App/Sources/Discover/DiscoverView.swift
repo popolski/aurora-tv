@@ -31,11 +31,8 @@ struct DiscoverView: View {
     /// Genre (Populaires) ou année (Nouveautés) ; `nil` = tous / valeur par défaut.
     @State private var filter: String?
     @State private var row: CatalogRowModel?
-    /// Affiche qui a le focus ; titre affiché en grand (fond et résumé), mis à jour après une
-    /// courte pause et une fois sa fiche complète chargée : un seul fondu, sans état intermédiaire.
+    /// Affiche qui a le focus.
     @State private var focused: MetaItem?
-    @State private var featured: MetaItem?
-    @State private var details: [String: MetaItem] = [:]
     /// « Ajoutés dernièrement » : `nil` tant que le NAS n'a pas répondu qu'il a une liste.
     @State private var recent: [DiscoveryItem]?
     @State private var recentTitles = AvailableTitlesModel()
@@ -88,56 +85,18 @@ struct DiscoverView: View {
         return row.flatMap { app.visibleTitles($0.items).first }
     }
 
-    private var shown: MetaItem? { featured.map { details[$0.id] ?? $0 } }
-
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            // Fond plein écran : image du titre mis en avant (comme l'accueil).
-            BillboardBackdrop(meta: shown)
-            VStack(alignment: .leading, spacing: 0) {
-                header
-                BillboardInfo(meta: shown, compact: true)
-                    .frame(height: 262, alignment: .bottomLeading)
-                    .padding(.horizontal, Theme.horizontalMargin)
-                    .padding(.top, 20)
-                ScrollView(.vertical) {
-                    Group {
-                        if kind == .recent {
-                            recentGrid
-                        } else if let row {
-                            CatalogGrid(row: row, columnCount: 6) { meta in focused = meta }
-                        } else if app.isBootstrapped {
-                            MessageView(systemImage: "square.grid.2x2", title: "Aucun catalogue à explorer",
-                                        message: "Le catalogue Cinemeta n'est pas disponible. Vérifiez vos addons dans Réglages.")
-                        }
-                    }
-                    .padding(.top, 34)
-                    .padding(.bottom, 120)
-                }
-                // Les rangées qui remontent s'effacent en fondu sous le résumé ; la grille va
-                // jusqu'au bas de l'écran.
-                .mask(
-                    LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.07),
-                                           .init(color: .black, location: 0.9), .init(color: .clear, location: 1)],
-                                   startPoint: .top, endPoint: .bottom)
-                )
-                .ignoresSafeArea(edges: .bottom)
+        ImmersivePage(candidate: candidate) {
+            header
+        } content: {
+            if kind == .recent {
+                recentGrid
+            } else if let row {
+                CatalogGrid(row: row, columnCount: 6) { meta in focused = meta }
+            } else if app.isBootstrapped {
+                MessageView(systemImage: "square.grid.2x2", title: "Aucun catalogue à explorer",
+                            message: "Le catalogue Cinemeta n'est pas disponible. Vérifiez vos addons dans Réglages.")
             }
-            .padding(.top, 40)
-        }
-        .task(id: candidate?.id) {
-            guard let meta = candidate else { return }
-            if featured != nil { try? await Task.sleep(nanoseconds: 300_000_000) }
-            guard !Task.isCancelled else { return }
-            if details[meta.id] == nil {
-                let aggregator = app.aggregator, addons = app.addons
-                let detail = try? await withDeadline(seconds: 3) {
-                    try await aggregator.meta(type: meta.type, id: meta.id, addons: addons)
-                }
-                guard !Task.isCancelled else { return }
-                if let detail { details[meta.id] = meta.merged(withDetail: detail) }
-            }
-            featured = meta
         }
         .onAppear {
             if !kinds.contains(kind), let first = kinds.first { kind = first }
@@ -183,29 +142,10 @@ struct DiscoverView: View {
             Text(ContentTypeLabel.label(for: type))
                 .font(.screenTitle)
                 .shadow(color: .black.opacity(0.35), radius: 10)
-            if kinds.count > 1 { segments }
+            if kinds.count > 1 { SegmentBar(choices: kinds, selection: $kind, label: { $0.label }) }
             if !filterOptions.isEmpty { filterMenu }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, Theme.horizontalMargin)
-        .focusGroup()
-    }
-
-    /// Sélecteur segmenté : un seul choix actif, clairement marqué.
-    private var segments: some View {
-        HStack(spacing: 6) {
-            ForEach(kinds) { k in
-                Button { kind = k } label: { Text(k.label) }
-                    .buttonStyle(SegmentButtonStyle(selected: k == kind))
-                    .accessibilityAddTraits(k == kind ? .isSelected : [])
-            }
-        }
-        .padding(8)
-        .background(
-            Capsule().fill(.ultraThinMaterial)
-                .overlay(Capsule().fill(Theme.backgroundDeep.opacity(0.3)))
-                .overlay(Capsule().strokeBorder(Theme.stroke, lineWidth: 1))
-        )
     }
 
     /// « Ajoutés dernièrement » : titres de la liste M3U que les addons proposent, dans l'ordre
@@ -276,34 +216,6 @@ struct DiscoverView: View {
         }
         .buttonStyle(PillButtonStyle())
         .accessibilityIdentifier("discover.filter")
-    }
-}
-
-/// Élément du sélecteur segmenté : choix actif en blanc plein, focus agrandi.
-struct SegmentButtonStyle: ButtonStyle {
-    let selected: Bool
-
-    func makeBody(configuration: Configuration) -> some View {
-        SegmentBody(configuration: configuration, selected: selected)
-    }
-
-    private struct SegmentBody: View {
-        let configuration: ButtonStyleConfiguration
-        let selected: Bool
-        @Environment(\.isFocused) private var isFocused
-
-        var body: some View {
-            configuration.label
-                .font(.manrope(26, .heavy))
-                .lineLimit(1)
-                .padding(.horizontal, 38)
-                .padding(.vertical, 18)
-                .foregroundStyle(selected || isFocused ? Theme.onFocus : Theme.textSecondary)
-                .background(Capsule().fill(isFocused ? Theme.focus : (selected ? Color.white.opacity(0.85) : Color.clear)))
-                .scaleEffect(isFocused ? 1.08 : 1)
-                .shadow(color: .black.opacity(isFocused ? 0.4 : 0), radius: 18, y: 8)
-                .animation(.spring(response: 0.28, dampingFraction: 0.8), value: isFocused)
-        }
     }
 }
 

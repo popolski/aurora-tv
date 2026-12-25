@@ -61,6 +61,14 @@ struct RootView: View {
         }
         .background(AmbientBackground())
         .onOpenURL { url in open(url) }
+        .onChange(of: model.pendingRoute) { _, route in
+            guard let route else { return }
+            model.pendingRoute = nil
+            paths[tab, default: NavigationPath()].append(route)
+        }
+        .alert(model.notice ?? "", isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })) {
+            Button("OK", role: .cancel) { model.notice = nil }
+        }
         // Mode démonstration : `-openURL aurora://…` ouvre directement un écran (captures de la CI,
         // sans la confirmation système qu'impose l'ouverture d'un lien depuis l'extérieur).
         .task {

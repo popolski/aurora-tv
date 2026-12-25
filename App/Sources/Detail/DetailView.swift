@@ -30,11 +30,7 @@ struct DetailView: View {
             if detail.isSeries {
                 // Série : informations à gauche, épisodes dans un panneau à droite (toujours visibles).
                 HStack(alignment: .top, spacing: 40) {
-                    VStack(alignment: .leading, spacing: 30) {
-                        header
-                        failure
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    sheet
                     episodesPanel
                         .frame(width: 680)
                         .padding(.top, 70)
@@ -44,20 +40,7 @@ struct DetailView: View {
             } else {
                 // Film : informations sur la gauche, l'image du film reste visible à droite.
                 // (Sources dans un panneau : essayé au build 35, retiré à la demande de l'utilisateur.)
-                // Défilement vertical : la rangée de la saga peut dépasser le bas de l'écran.
-                ScrollView(.vertical) {
-                    VStack(alignment: .leading, spacing: 30) {
-                        header
-                        failure
-                        if let saga = detail.saga {
-                            SagaRow(saga: saga, currentID: meta.id, watched: app.watchedMovieIDs)
-                                .padding(.bottom, 60)
-                        }
-                    }
-                    .frame(maxWidth: 1180, alignment: .leading)
-                }
-                .scrollClipDisabled()
-                .frame(maxWidth: .infinity, alignment: .leading)
+                sheet
             }
         }
         .focusScopeOnTV(focusNamespace)
@@ -89,6 +72,41 @@ struct DetailView: View {
         guard app.settings.trailers.onDetail, app.playback == nil, !app.isTrailerPresented else { return nil }
         return TrailerService.url(for: meta, settings: app.settings)
     }
+
+    /// L'essentiel d'abord (titre, une ligne d'informations, résumé, boutons) ; la distribution,
+    /// la saga et les titres similaires sont en dessous, en descendant.
+    private var sheet: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 26) {
+                    header
+                        .frame(maxWidth: 1180, alignment: .leading)
+                        .id(Self.top)
+                    failure
+                    let people = detail.people
+                    if !people.isEmpty { CastRow(people: people, route: personRoute) }
+                    if let saga = detail.saga {
+                        SagaRow(saga: saga, currentID: meta.id, watched: app.watchedMovieIDs)
+                    }
+                    if !detail.similar.isEmpty {
+                        SimilarRow(items: detail.similar, watched: app.watchedMovieIDs)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, 60)
+            }
+            // Série : les rangées s'arrêtent au panneau des épisodes.
+            .scrollClipDisabled(!detail.isSeries)
+            // De retour sur les boutons, le haut de la fiche (logo) redevient visible.
+            .onChange(of: playFocused || focusedAction != nil) { _, onButtons in
+                guard onButtons else { return }
+                withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo(Self.top, anchor: .top) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private static let top = "haut"
 
     @ViewBuilder private var failure: some View {
         if case .failed(let message) = detail.state {
@@ -135,15 +153,7 @@ struct DetailView: View {
                 // Titre d'origine, en petit, quand le titre affiché a été rendu lisible.
                 Text(original).font(.manrope(24, .semibold)).foregroundStyle(Theme.textTertiary).lineLimit(1)
             }
-            MetaChips(meta: meta, showGenres: false)
-            if let reviews = detail.reviews {
-                ReviewChips(scores: reviews)
-            }
-            HStack(alignment: .top, spacing: 40) {
-                LabeledChips(label: "Genres", values: meta.genres.map(Localize.genre))
-                LabeledChips(label: "Réalisation", values: meta.directors, limit: 2, route: personRoute(.director))
-            }
-            LabeledChips(label: "Avec", values: meta.cast, limit: 4, route: personRoute(.cast))
+            InfoLine(meta: meta, reviews: detail.reviews)
             if detail.state == .loading && meta.description == nil {
                 ShimmerBlock().frame(width: 860, height: 100)
             } else if let description = meta.description {
@@ -183,13 +193,12 @@ struct DetailView: View {
         }
     }
 
-    /// Noms cliquables vers leur filmographie (Wikidata), pour les fiches IMDb.
-    private func personRoute(_ role: CreditRole) -> ((String) -> Route?)? {
-        // Seulement une fois « Lire » affiché : sinon le focus initial se pose sur un nom
+    /// Filmographie d'une personne (Wikidata), pour les fiches IMDb.
+    private func personRoute(_ person: CastMember) -> Route? {
+        // Seulement une fois « Lire » affiché : sinon le focus initial se pose sur un visage
         // (premier élément focalisable) au lieu du bouton de lecture.
         guard FilmographyClient.isIMDbID(meta.id), !app.isDemo, detail.targetVideoID != nil else { return nil }
-        let imdb = meta.id
-        return { name in .person(PersonRef(name: name, role: role, fromIMDb: imdb)) }
+        return .person(PersonRef(name: person.name, role: person.role, fromIMDb: meta.id))
     }
 
     private var playLabel: String {
@@ -240,6 +249,7 @@ struct DetailView: View {
                         Label("Bande-annonce", systemImage: "film")
                     }
                     .buttonStyle(PillButtonStyle())
+                    .focused($focusedAction, equals: .trailer)
                     .accessibilityIdentifier("detail.trailer")
                 }
 
@@ -283,7 +293,7 @@ struct DetailView: View {
     private func caption(for action: SecondaryAction) -> String {
         switch action {
         case .trailer:
-            return "Voir la bande-annonce"
+            return " "   // le bouton porte déjà son nom
         case .restart:
             return "Reprendre depuis le début"
         case .library:
@@ -463,24 +473,6 @@ struct EpisodeRow: View {
     }
 }
 
-/// Notes de la critique : Tomatometer et Metascore.
-struct ReviewChips: View {
-    let scores: ReviewScores
-
-    var body: some View {
-        HStack(spacing: 10) {
-            if let tomato = scores.tomatometer {
-                Chip(text: "Rotten Tomatoes \(tomato) %",
-                     tint: tomato >= 60 ? Color(red: 0.98, green: 0.36, blue: 0.29) : Theme.textSecondary)
-            }
-            if let meta = scores.metascore {
-                Chip(text: "Metacritic \(meta)",
-                     tint: meta >= 61 ? Color(red: 0.40, green: 0.80, blue: 0.20) : (meta >= 40 ? Color(red: 1.0, green: 0.80, blue: 0.20) : Color(red: 1.0, green: 0.35, blue: 0.35)))
-            }
-        }
-    }
-}
-
 enum TimeFormat {
     /// Heure de fin si la lecture continue sans pause : « 22:47 ».
     static func endTime(after remaining: TimeInterval, from now: Date = Date()) -> String {
@@ -496,49 +488,6 @@ enum TimeFormat {
         guard seconds.isFinite, seconds >= 0 else { return "--:--" }
         let s = Int(seconds.rounded(.down))
         return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
-    }
-}
-
-/// Rangée « Saga » d'une fiche de film : les œuvres dans l'ordre, celle de la fiche
-/// signalée, celles déjà vues estompées.
-struct SagaRow: View {
-    let saga: Saga
-    let currentID: String
-    let watched: Set<String>
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 14) {
-                Text("SAGA").font(.manrope(15, .heavy)).tracking(1.6).foregroundStyle(Theme.textTertiary)
-                Text(saga.name).font(.cardTitle).foregroundStyle(Theme.textPrimary).lineLimit(1)
-                Text("\(saga.parts.count) œuvres").font(.meta).foregroundStyle(Theme.textTertiary)
-            }
-            .padding(.leading, Theme.horizontalMargin)
-            ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: 30) {
-                    ForEach(saga.parts) { part in
-                        let isCurrent = part.imdbID == currentID
-                        PosterCard(title: part.title, imageURL: part.posterURL, subtitle: caption(part),
-                                   badge: isCurrent ? "Cette fiche" : nil, width: 150,
-                                   route: isCurrent ? nil : .meta(MetaItem(id: part.imdbID, type: part.type,
-                                                                           name: part.title, poster: part.posterURL)))
-                            .opacity(!isCurrent && watched.contains(part.imdbID) ? 0.55 : 1)
-                    }
-                }
-                .padding(.horizontal, Theme.horizontalMargin)
-                .padding(.vertical, 30)
-            }
-            .scrollClipDisabled()
-        }
-        .focusGroup()
-    }
-
-    private func caption(_ part: SagaPart) -> String {
-        var parts: [String] = []
-        if let ordinal = part.ordinal, Double(ordinal) != nil { parts.append("n° \(ordinal)") }
-        if let year = part.year { parts.append(String(year)) }
-        if watched.contains(part.imdbID) { parts.append("vu") }
-        return parts.joined(separator: " · ")
     }
 }
 

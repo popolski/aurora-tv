@@ -22,6 +22,7 @@ final class SourcesModel {
     private(set) var addonStatuses: [AddonStatus] = []
     private(set) var isFinished = false
     private(set) var previousFingerprint: String?
+    private(set) var previousFile: String?
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var autoPlayDone = false
     @ObservationIgnored private let log = LogChannel("sources")
@@ -56,6 +57,7 @@ final class SourcesModel {
         task = Task { [weak self] in
             let previous = await app.library.lastStreamFingerprint(videoID: request.videoID)
             self?.previousFingerprint = previous
+            self?.previousFile = await app.library.lastStreamFile(videoID: request.videoID)
             let addonIndex = Dictionary(addons.enumerated().map { ($1.manifest.id, $0) }, uniquingKeysWith: { a, _ in a })
             for await outcome in aggregator.streams(type: request.meta.type, id: request.videoID, addons: addons) {
                 guard let self else { return }
@@ -93,6 +95,25 @@ final class SourcesModel {
         autoPlayDone = true
         return SourceRanker(preferences: settings.sources, previouslyUsedFingerprint: previousFingerprint,
                             preferredAudioLanguage: settings.languages.preferredAudio).best(raw)
+    }
+
+    /// Lecture directe : source à lancer maintenant, ou `nil` s'il faut encore attendre.
+    func directChoice(settings: AppSettings, waited: TimeInterval) -> RankedSource? {
+        SourceRanker(preferences: settings.sources, previouslyUsedFingerprint: previousFingerprint,
+                     preferredAudioLanguage: settings.languages.preferredAudio)
+            .directChoice(raw, previousFile: previousFile, finished: isFinished, waited: waited)
+    }
+
+    func isPrevious(_ source: RankedSource) -> Bool {
+        source.stream.fingerprint == previousFingerprint || (previousFile != nil && source.stream.fileKey == previousFile)
+    }
+
+    /// Liste complète, une fois tous les addons entendus (la lecture a déjà commencé).
+    func remaining(settings: AppSettings) -> Task<[RankedSource], Never> {
+        Task {
+            await task?.value
+            return ranked(settings: settings)
+        }
     }
 
     func playbackContext(for source: RankedSource, settings: AppSettings) -> PlaybackContext {

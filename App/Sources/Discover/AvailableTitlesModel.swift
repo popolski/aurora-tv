@@ -19,9 +19,15 @@ final class AvailableTitlesModel {
     @ObservationIgnored private var addons: [URL] = []
     @ObservationIgnored private var task: Task<Void, Never>?
 
-    /// Titres trouvés par étape (trois rangées) et titres vérifiés en même temps.
-    private static let step = 18
-    private static let parallel = 5
+    /// Titres trouvés par étape et titres vérifiés en même temps.
+    private let step: Int
+    private let parallel: Int
+
+    /// Par défaut : trois rangées de la grille Films ou Séries.
+    init(step: Int = 18, parallel: Int = 5) {
+        self.step = step
+        self.parallel = parallel
+    }
 
     func start(_ list: [MetaItem], app: AppModel) {
         let current = app.installedAddons.map(\.transportURL)
@@ -45,14 +51,14 @@ final class AvailableTitlesModel {
     func loadMore(app: AppModel) {
         guard !isChecking, checked < items.count else { return }
         isChecking = true
-        let goal = titles.count + Self.step
+        let goal = titles.count + step
         let checker = app.availability
         let installed = app.installedAddons
         let server = app.settings.playback.streamingServer
         let hideCam = app.settings.sources.hideCam
         task = Task { [weak self] in
             while let self, self.checked < self.items.count, self.titles.count < goal {
-                let batch = Array(self.items[self.checked..<min(self.checked + Self.parallel, self.items.count)])
+                let batch = Array(self.items[self.checked..<min(self.checked + self.parallel, self.items.count)])
                 let answers = await withTaskGroup(of: (Int, Availability).self) { group in
                     for (index, meta) in batch.enumerated() {
                         group.addTask {

@@ -19,6 +19,8 @@ struct PosterCard: View {
     /// Navigation vers une destination (prioritaire sur `action`).
     var route: Route?
     var action: (() -> Void)?
+    /// Titre en cours : le clic (`action`) reprend la lecture, la fiche passe dans le menu d'appui long.
+    var resuming: MetaItem?
     /// Appelé quand la carte prend le focus (panneau de détails d'Explorer).
     var onFocus: (() -> Void)?
 
@@ -77,6 +79,7 @@ struct PosterCard: View {
             focusable
                 .focused($focused)
                 .onChange(of: focused) { _, isFocused in if isFocused { onFocus?() } }
+                .titleActions(resuming ?? route?.title, inProgress: resuming != nil)
                 .accessibilityLabel(Text(title))
 
             VStack(alignment: .leading, spacing: 4) {

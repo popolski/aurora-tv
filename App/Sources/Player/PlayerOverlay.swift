@@ -281,6 +281,8 @@ private struct EndCard: View {
                     Button("Fermer") { session.close() }.buttonStyle(PillButtonStyle())
                 }
                 .focusGroup()
+            } else if let suggestion = session.suggestion {
+                SuggestionCard(suggestion: suggestion, session: session)
             } else {
                 Text("Lecture terminée").font(.sectionTitle).foregroundStyle(.white)
                 Button("Fermer") { session.close() }.buttonStyle(PillButtonStyle(prominent: true))
@@ -288,6 +290,39 @@ private struct EndCard: View {
         }
         .padding(60)
         .background(RoundedRectangle(cornerRadius: 30).fill(.black.opacity(0.8)))
+    }
+}
+
+/// Fin de film : la suite de la saga, sinon un titre proche, que les addons proposent.
+private struct SuggestionCard: View {
+    let suggestion: AfterFilm.Suggestion
+    let session: PlayerSession
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 44) {
+            RemoteImage(url: suggestion.meta.poster, maxPixel: 720,
+                        fallback: PosterFallback.url(id: suggestion.meta.id, poster: suggestion.meta.poster)) {
+                PosterPlaceholder(title: suggestion.meta.name)
+            }
+            .frame(width: 240, height: 360)
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            VStack(alignment: .leading, spacing: 18) {
+                Text(suggestion.reason.label).font(.meta).foregroundStyle(Theme.accent).lineLimit(1)
+                Text(suggestion.meta.name).font(.manrope(44, .heavy)).foregroundStyle(.white).lineLimit(2)
+                if let year = suggestion.meta.displayYear {
+                    Text(year).font(.meta).foregroundStyle(Theme.textSecondary)
+                }
+                HStack(spacing: 22) {
+                    Button { session.followSuggestion(play: true) } label: { Label("Lire", systemImage: "play.fill") }
+                        .buttonStyle(PillButtonStyle(prominent: true))
+                    Button("Voir la fiche") { session.followSuggestion(play: false) }.buttonStyle(PillButtonStyle())
+                    Button("Fermer") { session.close() }.buttonStyle(PillButtonStyle())
+                }
+                .focusGroup()
+                .padding(.top, 12)
+            }
+            .frame(maxWidth: 760, alignment: .leading)
+        }
     }
 }
 

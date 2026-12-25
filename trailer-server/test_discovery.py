@@ -42,6 +42,18 @@ class FakeTMDB:
             "/3/tv/1399/external_ids": {"imdb_id": "tt0944947"},
             "/3/find/tt0000001": {"movie_results": [{"id": 1}], "tv_results": []},
             "/3/movie/1": {"id": 1, "belongs_to_collection": None},
+            "/3/movie/603/credits": {
+                "crew": [{"name": "Bill Pope", "job": "Director of Photography"},
+                         {"name": "Lana Wachowski", "job": "Director", "profile_path": "/lana.jpg"}],
+                "cast": [{"name": "Laurence Fishburne", "character": "Morpheus", "order": 1},
+                         {"name": "Keanu Reeves", "character": "Neo", "order": 0, "profile_path": "/keanu.jpg"},
+                         {"name": "", "order": 2}],
+            },
+            "/3/find/tt0944947": {"movie_results": [], "tv_results": [{"id": 1399}]},
+            "/3/tv/1399": {"created_by": [{"name": "David Benioff", "profile_path": "/db.jpg"}]},
+            "/3/tv/1399/aggregate_credits": {"cast": [
+                {"name": "Emilia Clarke", "order": 0, "roles": [{"character": "Daenerys Targaryen"}], "profile_path": "/../evil"},
+            ]},
         }
         if path == "/3/discover/movie":
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(req.full_url).query)
@@ -87,6 +99,28 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual([p["imdb"] for p in saga["parts"]], ["tt0133093", "tt0234215", "tt0242653"])
         self.assertEqual(saga["parts"][0]["year"], 1999)
         self.assertIsNone(self.finder.collection("tt0000001"))
+
+    def test_credits_of_a_movie(self):
+        people = self.finder.credits("tt0133093", "movie")
+        self.assertEqual(people, [
+            {"name": "Lana Wachowski", "role": "director", "character": None, "photo": "https://image.tmdb.org/t/p/w185/lana.jpg"},
+            {"name": "Keanu Reeves", "role": "cast", "character": "Neo", "photo": "https://image.tmdb.org/t/p/w185/keanu.jpg"},
+            {"name": "Laurence Fishburne", "role": "cast", "character": "Morpheus", "photo": None},
+        ])
+        before = len(self.fake.requests)
+        self.assertEqual(self.finder.credits("tt0133093", "movie"), people)
+        self.assertEqual(len(self.fake.requests), before)
+
+    def test_credits_of_a_series(self):
+        people = self.finder.credits("tt0944947", "series")
+        self.assertEqual([(p["name"], p["role"], p["character"], p["photo"]) for p in people], [
+            ("David Benioff", "director", None, "https://image.tmdb.org/t/p/w185/db.jpg"),
+            ("Emilia Clarke", "cast", "Daenerys Targaryen", None),   # chemin d'image douteux refusé
+        ])
+
+    def test_credits_of_an_unknown_title(self):
+        self.assertEqual(self.finder.credits("tt7777777", "movie") or [], [])
+        self.assertIsNone(self.finder.credits("../etc", "movie"))
 
     def test_disabled_without_key_and_bad_ids(self):
         loc = localize.TrailerLocalizer("", None, opener=self.fake)

@@ -318,4 +318,13 @@ extension MetaItem {
         }
         return total > 0 ? TimeInterval(total) : nil
     }
+
+    /// Durée lisible : « 2 h 12 », « 45 min » ; texte de l'addon tel quel s'il n'est pas compris.
+    public var runtimeLabel: String? {
+        guard let runtime, !runtime.isEmpty else { return nil }
+        guard let seconds = runtimeSeconds else { return runtime }
+        let minutes = Int(seconds) / 60
+        if minutes < 60 { return "\(minutes) min" }
+        return minutes % 60 == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(String(format: "%02d", minutes % 60))"
+    }
 }

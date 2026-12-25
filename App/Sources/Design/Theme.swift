@@ -134,7 +134,9 @@ struct PillButtonStyle: ButtonStyle {
         let compact: Bool
         @Environment(\.isFocused) private var isFocused
 
-        private var filled: Bool { isFocused || prominent }
+        /// Le blanc plein est réservé au focus et à l'action principale : un choix actif est
+        /// cerclé, sinon il se confond avec le bouton qui a le focus.
+        private var filled: Bool { isFocused || (prominent && !selected) }
 
         var body: some View {
             configuration.label
@@ -331,6 +333,15 @@ struct CinemaBadge: View {
 extension MetaItem {
     /// Probablement encore à l'affiche (estimation, voir `cinemaStatus`).
     var isInCinema: Bool { cinemaStatus() == .inTheaters }
+
+    /// « Au cinéma » (estimation d'après la date de sortie) ou date de sortie en salle à venir.
+    var cinemaLabel: String? {
+        switch cinemaStatus() {
+        case .inTheaters: "Au cinéma"
+        case .upcoming(let date): "Au cinéma le \(date.formatted(.dateTime.day().month(.abbreviated)))"
+        case nil: nil
+        }
+    }
 }
 
 struct SectionHeader: View {
