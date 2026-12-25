@@ -30,8 +30,8 @@ Dernière mise à jour : 4 novembre 2026, build 52.
 | Bouton Menu du lecteur (panneau, puis bandeau, puis film) | ✅ | ✅ (build 106) | ✅ règles, dont l'appui livré deux fois | ⏳ corrigé trois fois (builds 103, 104, 106), à confirmer |
 | Source de secours automatique (deux essais au plus) | ✅ | ✅ (build 106) | ✅ choix de la source | ⏳ |
 | Liens hors cache classés après les liens prêts | ✅ | ✅ (build 106) | ✅ | ⏳ |
-| « Ajoutés dernièrement » (serveur Xtream ou liste M3U, par le NAS) | ✅ | ✅ (build 107) | ✅ serveur, liste, TMDB et pannes simulés | ⏳ vide au build 107 (catégorie absente de la liste ?), dates du serveur ajoutées ensuite |
-| Affiches : second essai sans le cache disque, affiche de secours (metahub), échecs dans les journaux | ✅ | ⏳ | ✅ essais et choix du secours | ⏳ absentes aux builds 106 et 107, cause non établie |
+| « Ajoutés dernièrement » (serveur Xtream ou liste M3U, par le NAS) | ✅ | ✅ (build 107) | ✅ serveur, liste, TMDB et pannes simulés | ✅ (build 107, 60 films et 60 séries reconnus) |
+| Affiches : second essai sans le cache disque, affiche de secours (metahub), échecs dans les journaux | ✅ | ✅ (build 108) | ✅ essais et choix du secours | ✅ (build 108) ; service d'affiches en panne non identifié |
 | Filmographie depuis « Avec » / « Réalisation » (Wikidata) | ✅ | ⏳ | ✅ réponses simulées | ⏳ |
 | Minuteur de mise en veille, « Êtes-vous toujours là ? » | ✅ | ⏳ | ✅ logique (minuteur, compteur, réglage) | ⏳ |
 | Synchronisation des sous-titres par réplique entendue | ✅ | ⏳ | ✅ calcul du décalage et choix des répliques | ⏳ |
