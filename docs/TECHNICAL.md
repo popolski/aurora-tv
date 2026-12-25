@@ -103,7 +103,7 @@ Résumé (le détail, avec le tableau comparatif, est dans [PLAYER-ENGINE.md](PL
   rend la vidéo à **AVPlayer** via un petit serveur HLS local, ou à
   `AVSampleBufferDisplayLayer`. On garde donc le chemin d'affichage d'Apple : HDR, Dolby Vision,
   adaptation de la fréquence, Atmos — et un signal `hasFirstFrameReadyForDisplay`.
-- **Version exacte figée** (7.53.1) : le projet publie presque chaque jour ; une montée de
+- **Version exacte figée** (7.85.0) : le projet publie presque chaque jour ; une montée de
   version est une décision explicite.
 - **Repli AVPlayer** (`SystemPlaybackEngine`) derrière la même abstraction `PlaybackEngine`,
   proposé dans l'écran d'erreur (« Réessayer avec AVPlayer »).

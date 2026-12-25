@@ -55,7 +55,7 @@ mpv) plus tard si la qualification sur l'appareil le justifie.
 
 | Risque | Parade |
 |---|---|
-| Projet à mainteneur unique, publications quasi quotidiennes : régressions possibles | Version **exacte** dans `project.yml` (`7.53.1`) ; montée de version = décision explicite + re-qualification |
+| Projet à mainteneur unique, publications quasi quotidiennes : régressions possibles | Version **exacte** dans `project.yml` (`7.85.0`) ; montée de version = décision explicite + re-qualification |
 | Exige Xcode 27 / Swift 6.4 (Xcode 26.3 « au mieux ») | CI sur l'image GitHub `xcode-27` (Xcode 27.1, SDK tvOS 27.0) |
 | ASS : rendu simplifié (pas de karaoké, pas de positionnement libre complet) | Documenté ; texte, gras/italique et haut/bas pris en charge |
 | Dolby Vision profil 8.1 sur téléviseur HDR10 seul : blocage signalé par le projet (issue #4) | Option « Mon téléviseur affiche le Dolby Vision » désactivée par défaut ; à qualifier |
