@@ -74,8 +74,18 @@ final class DetailModel {
             if let self, self.selectedSeason == nil {
                 self.selectedSeason = self.targetVideo?.season ?? self.meta.seasons.first
             }
-            await self?.loadSurroundings(app: app)
+            guard let self, !Task.isCancelled else { return }
+            async let completion: Void = self.complete(app: app)
+            await self.loadSurroundings(app: app)
+            await completion
         }
+    }
+
+    /// Résumé ou logo absent de la première réponse : la fiche, déjà affichée, est complétée.
+    private func complete(app: AppModel) async {
+        guard state == .loaded else { return }
+        let sheet = await app.sheets.completed(meta)
+        if !Task.isCancelled { meta = sheet }
     }
 
     /// Ce qui entoure le titre : distribution, critique, saga, titres similaires. Demandés

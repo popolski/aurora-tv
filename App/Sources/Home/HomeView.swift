@@ -15,21 +15,16 @@ final class HomeModel {
 
     /// Précharge les fiches complètes (4 en parallèle) pour que le bandeau n'ait
     /// jamais à afficher un état intermédiaire.
-    func prefetch(_ items: [MetaItem], aggregator: AddonAggregator, addons: [AddonDescriptor]) {
+    func prefetch(_ items: [MetaItem], sheets: SheetLoader) {
         let todo = items.filter { !Self.isRich($0) && enriched[$0.id] == nil && !pending.contains($0.id) }
-        guard !todo.isEmpty, !addons.isEmpty else { return }
+        guard !todo.isEmpty else { return }
         todo.forEach { pending.insert($0.id) }
         prefetchTask = Task { [weak self] in
             for start in stride(from: 0, to: todo.count, by: 4) {
                 let batch = Array(todo[start..<min(start + 4, todo.count)])
                 let results = await withTaskGroup(of: (String, MetaItem?).self) { group in
                     for meta in batch {
-                        group.addTask {
-                            let detail = try? await withDeadline(seconds: 8) {
-                                try await aggregator.meta(type: meta.type, id: meta.id, addons: addons)
-                            }
-                            return (meta.id, detail.flatMap { $0 }.map { meta.merged(withDetail: $0) })
-                        }
+                        group.addTask { (meta.id, await sheets.sheet(for: meta, within: 8)) }
                     }
                     var out: [(String, MetaItem?)] = []
                     for await r in group { out.append(r) }
@@ -61,18 +56,17 @@ final class HomeModel {
         return merged
     }
 
-    /// Version complète d'un contenu (attend au plus ~3 s si elle n'est pas encore là).
-    func resolve(_ meta: MetaItem, aggregator: AddonAggregator, addons: [AddonDescriptor]) async -> MetaItem {
+    /// Version complète d'un contenu ; l'aperçu tel quel si les addons sont trop lents.
+    func resolve(_ meta: MetaItem, sheets: SheetLoader, within seconds: TimeInterval = 3) async -> MetaItem {
         if Self.isRich(meta) { return meta }
         if let rich = enriched[meta.id] { return rich }
-        let detail = try? await withDeadline(seconds: 3) {
-            try await aggregator.meta(type: meta.type, id: meta.id, addons: addons)
-        }
-        guard let detail = detail.flatMap({ $0 }) else { return meta }
-        let merged = meta.merged(withDetail: detail)
-        enriched[meta.id] = merged
-        return merged
+        guard let sheet = await sheets.sheet(for: meta, within: seconds) else { return meta }
+        enriched[meta.id] = sheet
+        return sheet
     }
+
+    /// Reste-t-il une fiche à attendre après `resolve` ?
+    func isWaiting(for meta: MetaItem) -> Bool { !Self.isRich(meta) && enriched[meta.id] == nil }
 
     /// Reconstruit les rangées quand les addons ou les réglages changent,
     /// en réutilisant les rangées déjà chargées.
@@ -180,9 +174,11 @@ struct HomeView: View {
             guard let candidate else { return }
             try? await Task.sleep(nanoseconds: 300_000_000)
             guard !Task.isCancelled else { return }
-            let full = await home.resolve(candidate, aggregator: model.aggregator, addons: model.addons)
+            let full = await home.resolve(candidate, sheets: model.sheets)
             guard !Task.isCancelled else { return }
             featured = full
+            // Addons trop lents : l'aperçu est affiché, la fiche le remplace dès qu'elle arrive.
+            if home.isWaiting(for: candidate) { _ = await home.resolve(candidate, sheets: model.sheets, within: 20) }
         }
         // Bande-annonce du titre mis en avant, après quelques secondes d'arrêt dessus.
         .task(id: trailerKey) {
@@ -347,7 +343,7 @@ struct HomeView: View {
         let pool = rotationPool
         guard !pool.isEmpty else { return }
         let index = pool.firstIndex { $0.id == shown?.id }.map { ($0 + 1) % pool.count } ?? 0
-        let next = await home.resolve(pool[index], aggregator: model.aggregator, addons: model.addons)
+        let next = await home.resolve(pool[index], sheets: model.sheets)
         guard !Task.isCancelled else { return }
         trailerEndedFor = nil
         featured = next
@@ -371,7 +367,8 @@ struct HomeView: View {
 
     private func prefetch() {
         let items = (model.continueWatching + model.libraryItems.prefix(24)).map(\.previewMeta)
-        home.prefetch(items, aggregator: model.aggregator, addons: model.addons)
+        guard !model.addons.isEmpty else { return }
+        home.prefetch(items, sheets: model.sheets)
     }
 }
 

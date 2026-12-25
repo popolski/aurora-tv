@@ -123,7 +123,7 @@ struct SurpriseView: View {
                 let meta: MetaItem
                 if let cached = cache[item.id] {
                     meta = cached
-                } else if let loaded = try? await app.aggregator.meta(type: item.type, id: item.id, addons: app.addons) {
+                } else if let loaded = await app.sheets.sheet(for: item.previewMeta, within: 10) {
                     cache[item.id] = loaded
                     meta = loaded
                 } else {

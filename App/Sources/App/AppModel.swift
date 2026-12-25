@@ -328,6 +328,12 @@ final class AppModel {
 
     // MARK: Découverte
 
+    /// Fiches prêtes à afficher : addons, complétés par TMDB (NAS) s'il manque le résumé ou le logo.
+    var sheets: SheetLoader {
+        SheetLoader(aggregator: aggregator, addons: addons, discovery: discovery,
+                    server: isUITest ? nil : settings.trailers.server)
+    }
+
     /// Saga d'un film : Wikidata d'abord, sinon collection TMDB (service du NAS, clé requise).
     func saga(for id: String) async -> Saga? {
         if let saga = await sagas.saga(forIMDb: id) { return saga }

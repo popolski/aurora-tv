@@ -27,6 +27,10 @@ public actor DiscoveryClient {
     private var collectionCache: [String: Saga?] = [:]
     private var creditsCache: [String: [CastMember]] = [:]
 
+    private var sheetCache: [String: MetaItem?] = [:]
+    /// Service éteint ou trop ancien pour donner des fiches : inutile de l'attendre à chaque titre.
+    private var sheetsPausedUntil: Date?
+
     private var recentCache: [String: (at: Date, items: [DiscoveryItem])] = [:]
 
     public init(http: any HTTPClient) { self.http = http }
@@ -100,6 +104,45 @@ public actor DiscoveryClient {
         let people = CastMember.parse(data)
         creditsCache[key] = people
         return people
+    }
+
+    public static func sheetURL(server: URL, id: String, type: String) -> URL? {
+        titleURL(server: server, kind: "sheet", id: id, type: type)
+    }
+
+    /// Résumé, logo et image de fond selon TMDB ; `nil` si le NAS n'a rien à ajouter.
+    public func sheet(server: URL, id: String, type: String) async -> MetaItem? {
+        let key = "\(type):\(id)"
+        if let cached = sheetCache[key] { return cached }
+        guard (sheetsPausedUntil ?? .distantPast) < Date(), let url = Self.sheetURL(server: server, id: id, type: type) else { return nil }
+        let start = Date()
+        let response: HTTPResponse
+        do {
+            response = try await http.send(HTTPRequest(url: url, timeout: 8, maxBytes: 128 * 1024))
+        } catch {
+            if !Task.isCancelled {
+                sheetsPausedUntil = Date().addingTimeInterval(300)
+            } else if Date().timeIntervalSince(start) >= 2 {
+                // Abandonnée après une vraie attente ; sinon c'est l'utilisateur qui est passé au titre suivant.
+                sheetsPausedUntil = Date().addingTimeInterval(20)
+            }
+            return nil
+        }
+        // 404 : service d'avant le build 113 (un titre inconnu donne une fiche vide).
+        if response.status == 404 || response.status == 503 { sheetsPausedUntil = Date().addingTimeInterval(1800) }
+        guard response.status == 200 else { return nil }
+        let sheet = Self.parseSheet(response.data, id: id, type: type)
+        sheetCache[key] = .some(sheet)
+        return sheet
+    }
+
+    /// Fiche partielle (ni nom ni affiche), ou `nil` si elle n'apporte rien.
+    public static func parseSheet(_ data: Data, id: String, type: String) -> MetaItem? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        let text = (object["description"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let sheet = MetaItem(id: id, type: type, name: "", background: image(object["background"]), logo: image(object["logo"]),
+                             description: text.isEmpty ? nil : String(text.prefix(4000)))
+        return sheet.description == nil && sheet.logo == nil && sheet.background == nil ? nil : sheet
     }
 
     public func collection(server: URL, id: String) async -> Saga? {

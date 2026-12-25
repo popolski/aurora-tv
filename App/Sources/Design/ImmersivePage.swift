@@ -58,15 +58,17 @@ struct ImmersivePage<Header: View, Content: View>: View {
             }
             if featured != nil { try? await Task.sleep(nanoseconds: 300_000_000) }
             guard !Task.isCancelled else { return }
+            let sheets = app.sheets
             if details[meta.id] == nil {
-                let aggregator = app.aggregator, addons = app.addons
-                let detail = try? await withDeadline(seconds: 3) {
-                    try await aggregator.meta(type: meta.type, id: meta.id, addons: addons)
-                }
+                let sheet = await sheets.sheet(for: meta, within: 3)
                 guard !Task.isCancelled else { return }
-                if let detail { details[meta.id] = meta.merged(withDetail: detail) }
+                if let sheet { details[meta.id] = sheet }
             }
             featured = meta
+            // Addons trop lents : l'aperçu est affiché, la fiche le remplace dès qu'elle arrive.
+            if details[meta.id] == nil, let sheet = await sheets.sheet(for: meta, within: 20), !Task.isCancelled {
+                details[meta.id] = sheet
+            }
         }
     }
 }
