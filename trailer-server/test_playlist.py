@@ -34,7 +34,7 @@ http://exemple.test/series/moi/secret/21.mkv
 
 class FakeNet:
     def __init__(self, text=M3U):
-        self.api, self.no_imdb = None, False
+        self.api, self.no_imdb, self.cinemeta = None, False, {}
         self.text, self.fail, self.tmdb_fail, self.playlist_calls = text, False, False, 0
 
     def __call__(self, req, timeout=None):
@@ -54,6 +54,11 @@ class FakeNet:
             if self.fail:
                 raise urllib.error.URLError(req.full_url)
             return io.BytesIO(self.text.encode())
+        if parts.hostname == "v3-cinemeta.strem.io":
+            if self.cinemeta is None:
+                raise urllib.error.URLError("Cinemeta injoignable")
+            kind = parts.path.split("/")[2]
+            return io.BytesIO(json.dumps({"metas": self.cinemeta.get(kind, [])}).encode())
         if self.tmdb_fail:
             raise urllib.error.URLError("TMDB injoignable")
         query = urllib.parse.parse_qs(parts.query).get("query", [""])[0]
@@ -247,6 +252,34 @@ class RecentTests(unittest.TestCase):
         with unittest.mock.patch("time.time", return_value=later):
             self.assertTrue(recent.refresh())
         self.assertEqual([i["imdb"] for i in recent.items("series")], ["tt99999"])
+
+    def test_stremio_catalogue_completes_tmdb(self):
+        self.use_api()
+        self.net.api["get_vod_streams"] = [{"name": "Les Vacances de Golo & Ritchie FHD 2026", "added": "9"},
+                                           {"name": "Clash FHD 2026", "added": "8"},
+                                           {"name": "Collision Course", "added": "7"},
+                                           {"name": "Jumeaux FHD 2026", "added": "6"}]
+        self.net.cinemeta = {"movie": [
+            {"id": "tt40571622", "name": "Les vacances de Golo & Ritchie", "releaseInfo": "2026"},
+            {"id": "tt1571565", "name": "Clash", "releaseInfo": "2009"},           # autre année
+            {"id": "tt38793125", "name": "Collision Course", "releaseInfo": "2026"},  # année inconnue du serveur
+            {"id": "tt1", "name": "Jumeaux", "releaseInfo": "2026"},                # deux films du même nom
+            {"id": "tt2", "name": "Jumeaux", "releaseInfo": "2026"},
+            {"id": "../x", "name": "Clash", "releaseInfo": "2026"}]}
+        recent = self.make()
+        self.assertTrue(recent.refresh())
+        self.assertEqual(recent.items("movie"), [{
+            "imdb": "tt40571622", "type": "movie", "title": "Les vacances de Golo & Ritchie", "year": 2026,
+            "poster": None, "background": None}])
+
+    def test_stremio_catalogue_outage_is_not_remembered_as_unknown(self):
+        self.use_api()
+        self.net.cinemeta = None
+        recent = self.make()
+        self.assertFalse(recent.refresh())
+        self.net.cinemeta = {"movie": [{"id": "tt77", "name": "Introuvable", "releaseInfo": "2023"}]}
+        self.assertTrue(recent.refresh())
+        self.assertIn("tt77", [i["imdb"] for i in recent.items("movie")])
 
     def test_explain_says_what_becomes_of_a_title(self):
         self.use_api()

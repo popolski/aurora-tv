@@ -3,8 +3,8 @@
 Adresse de la liste : PLAYLIST_URL du fichier .env. Si elle est de type Xtream
 (get.php?username=…&password=…), le service demande au même serveur ses catégories et les dates
 d'ajout (player_api.php), comme le font les apps de lecture ; sinon il lit la liste M3U et garde
-les catégories de type « Ajoutés dernièrement ». Chaque titre est cherché sur TMDB pour obtenir
-son identifiant IMDb. Aurora ne reçoit que des titres : ni l'adresse de la liste, qui
+les catégories de type « Ajoutés dernièrement ». Chaque titre est cherché sur TMDB, puis dans le
+catalogue de Stremio, pour obtenir son identifiant IMDb. Aurora ne reçoit que des titres : ni l'adresse de la liste, qui
 contient les identifiants de l'utilisateur, ni les liens de lecture. L'adresse n'est jamais
 écrite sur le disque ni dans les journaux.
 
@@ -34,6 +34,7 @@ REFRESH = 6 * 3600
 RETRY = 30 * 60
 FOUND_TTL = 30 * 86400
 UNKNOWN_TTL = 3 * 86400            # titre inconnu de TMDB : nouvel essai après 3 jours
+CATALOGUE = "https://v3-cinemeta.strem.io/catalog"
 MAX_TITLES = 200                   # par type, après regroupement des versions
 MAX_CANDIDATES = 400               # titres cherchés : une partie est inconnue de TMDB
 MAX_NAMES = 4000                   # noms récents demandés au serveur : beaucoup de versions d'un même titre
@@ -329,12 +330,41 @@ class RecentAdditions:
             item = self._item(kind, found) if found else None
             if item:
                 return item
-        return None if wanted["tmdb"] else self._by_tmdb(kind, self._server_tmdb(kind, wanted["ref"]))
+        item = None if wanted["tmdb"] else self._by_tmdb(kind, self._server_tmdb(kind, wanted["ref"]))
+        return item or self._by_catalogue(kind, wanted["titles"])
+
+    def _by_catalogue(self, kind, titles):
+        """Catalogue de Stremio (Cinemeta), pour les titres récents que TMDB ne relie pas encore à
+        IMDb : même titre et année à un an près, sans hésitation possible entre deux fiches."""
+        for title, year in titles:
+            if year is None:
+                continue
+            url = f"{CATALOGUE}/{kind}/top/search={urllib.parse.quote(title, safe='')}.json"
+            try:
+                data = json.loads(b"".join(self._read(url, by_line=False)))
+            except urllib.error.HTTPError as e:
+                if e.code in (400, 404):
+                    continue
+                raise
+            same = []
+            for meta in (data.get("metas") if isinstance(data, dict) else None) or []:
+                if not isinstance(meta, dict) or not re.fullmatch(r"tt\d{1,10}", str(meta.get("id") or "")):
+                    continue
+                found = discovery.year_of(str(meta.get("releaseInfo") or ""))
+                if found and abs(found - year) <= 1 and normalize(str(meta.get("name") or "")) == normalize(title):
+                    same.append((meta, found))
+            exact = [m for m in same if m[1] == year] or same
+            if len(exact) == 1:
+                meta, found = exact[0]
+                # Sans affiche : Aurora prend celle du catalogue.
+                return {"imdb": meta["id"], "type": kind, "title": str(meta["name"])[:200], "year": found,
+                        "poster": None, "background": None}
+        return None
 
     def _resolve(self, kind, wanted):
         """(clé, entrée de la mémoire) ; une panne donne (clé, None) et n'est pas retenue."""
         title, year = wanted["titles"][0]
-        key = f"2:{kind}:{title}:{year}"  # « 2 » : règles de recherche, à changer avec elles
+        key = f"3:{kind}:{title}:{year}"  # « 3 » : règles de recherche, à changer avec elles
         known = (self.data.get("known") or {}).get(key)
         if known and known.get("until", 0) > time.time():
             return key, known
@@ -401,12 +431,12 @@ class RecentAdditions:
             self.log(f"ajoutés dernièrement ({kind}) : {len(data[kind])} reconnus sur {len(titles)}")
         if failures:
             # TMDB en panne : on garde les listes affichées, et ce qui a été trouvé pour la suite.
-            self.log(f"ajoutés dernièrement : TMDB n'a pas répondu pour {failures} titres, nouvel essai plus tard")
+            self.log(f"ajoutés dernièrement : {failures} recherches sans réponse, nouvel essai plus tard")
             for kind in recent:
                 if self.data.get(kind):
                     data[kind] = self.data[kind]
         self.status = (f"{len(data['movie'])} films, {len(data['series'])} séries"
-                       + (f" ; TMDB n'a pas répondu pour {failures} titres" if failures else ""))
+                       + (f" ; {failures} recherches sans réponse" if failures else ""))
         with self.lock:
             self.data = data
             if self.path:
@@ -444,7 +474,7 @@ class RecentAdditions:
         unknown = [key.split(":", 2)[2].rsplit(":", 1)[0] for key, entry in (self.data.get("known") or {}).items()
                    if not entry.get("item") and key.count(":") >= 3]
         if unknown:
-            out.append(f"Non reconnus par TMDB, donc absents d'Aurora ({len(unknown)}) :")
+            out.append(f"Sans fiche connue, donc absents d'Aurora ({len(unknown)}) :")
             out += [f"    {name}" for name in unknown[:80]]
         if any(line.startswith("✓") for line in out):
             return "\n".join(out)
@@ -473,7 +503,7 @@ class RecentAdditions:
                     item = self._search(kind, wanted)
                     answer = (f"{item['title']} ({item['imdb']})" if item
                               else "connu de TMDB, mais encore sans identifiant IMDb" if self.finder.without_imdb
-                              else "inconnu de TMDB")
+                              else "inconnu de TMDB et du catalogue de Stremio")
                 except (OSError, ValueError, http.client.HTTPException) as e:
                     answer = f"TMDB n'a pas répondu ({type(e).__name__})"
                 out.append(f"{label} : {entry['name']} — {day}, {rank}\n    → {answer}")

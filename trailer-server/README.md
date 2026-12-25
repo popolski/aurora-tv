@@ -75,7 +75,8 @@ sur TMDB (même clé que ci-dessus). Si l'adresse est de type Xtream
 dernièrement », sinon les dates d'ajout de tout le catalogue, comme les apps de lecture. Pour une
 autre liste, il lit le fichier M3U et garde les catégories « Ajoutés dernièrement ». `GET /playlist/recent.json?type=movie|series` donne ces titres à Aurora, au plus
 200 par type. Seuls les **titres** sont utilisés : les liens de la liste ne sont ni gardés ni
-transmis, la lecture passe par vos addons. Un titre que TMDB ne reconnaît pas est ignoré.
+transmis, la lecture passe par vos addons. Un titre inconnu de TMDB et du catalogue de Stremio
+(Cinemeta) est ignoré, puis recherché de nouveau tous les 3 jours.
 
 L'adresse contient vos identifiants : elle va dans `.env`, jamais dans le dépôt ni dans
 `compose.yaml`, et n'apparaît pas dans les journaux. En SSH, dans le dossier du service (la
