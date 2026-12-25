@@ -102,6 +102,8 @@ Détails techniques : [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ![Rangées de l'accueil](screenshots/02-accueil-rangees.jpg)
 
+![Rangée d'affiches](screenshots/12-accueil-affiches.jpg)
+
 **Appui long sur une affiche**, partout dans Aurora : **Lire**, ajouter à **Ma liste** ou l'en
 retirer, marquer un film **vu** ou non vu, **Bande-annonce**. Dans « Continuer à regarder », le
 menu propose aussi **Voir la fiche** et le retrait de la rangée.

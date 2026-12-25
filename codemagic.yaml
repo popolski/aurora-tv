@@ -161,9 +161,14 @@ workflows:
           xcrun simctl boot "$DEVICE" || true
           xcrun simctl bootstatus "$DEVICE" -b > /dev/null
           STATUS=0
+          # Lecteur non testé ici : ce simulateur n'a pas de décodeur vidéo matériel et l'app s'y fige
+          # plusieurs minutes, y compris avec le lecteur d'Apple (relevé du 25/12/2026).
           TEST_RUNNER_SCREENSHOTS_DIR="$CM_BUILD_DIR/shots" xcodebuild test \
             -project Lanterne.xcodeproj -scheme Lanterne -destination "id=$DEVICE" \
             -only-testing:LanterneUITests/ScreenshotTests -parallel-testing-enabled NO \
+            -skip-testing:LanterneUITests/ScreenshotTests/test6Lecteur \
+            -skip-testing:LanterneUITests/ScreenshotTests/test7LecteurDTS \
+            -skip-testing:LanterneUITests/ScreenshotTests/test8LecteurSysteme \
             -derivedDataPath build/dd-shots -clonedSourcePackagesDirPath .spm \
             COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO > shots.log 2>&1 || STATUS=$?
           # Lu depuis la release : seulement les erreurs, les avertissements de l'app et le résultat des tests.

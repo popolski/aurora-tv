@@ -79,7 +79,8 @@ final class ScreenshotTests: XCTestCase {
             return
         }
         let frame = element.frame, screen = app.frame
-        let visible = frame.minY >= screen.minY && frame.maxY <= screen.maxY + 1
+        // Le cadre mesuré comprend le halo, qui dépasse d'une vingtaine de points sous la carte.
+        let visible = frame.minY >= screen.minY && frame.maxY <= screen.maxY + 20
         note("\(name) : focus sur « \(element.label) », de y=\(Int(frame.minY)) à \(Int(frame.maxY)) sur \(Int(screen.height))\(visible ? "" : " : HORS ÉCRAN")")
         if !visible { problems.append("\(name) : le focus est hors de l'écran (« \(element.label) », \(frame))") }
     }

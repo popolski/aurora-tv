@@ -42,7 +42,7 @@ Dernière mise à jour : 25 décembre 2026, build 112.
 | Ma liste : fond immersif, tri par ajout, note ou durée | ✅ | ✅ (build 111) | ✅ tri | ⏳ |
 | Accueil : « Films / Séries ajoutés dernièrement », limités aux addons | ✅ | ✅ (build 111) | ✅ (même logique que la page Films) | ⏳ |
 | Fin de film : suite de la saga ou titre proche disponible | ✅ | ✅ (build 111) | ✅ ordre des propositions | ⏳ |
-| Nouvel habillage : accueil, Films, Séries, Ma liste, fiche, Réglages, lecteur | ✅ | ⏳ | ✅ couleurs, logos et ligne d'informations ; écrans sans test | ⏳ |
+| Nouvel habillage : accueil, Films, Séries, Ma liste, fiche, Réglages, lecteur | ✅ | ✅ simulateur | ✅ couleurs, logos et ligne d'informations ; focus et rendu contrôlés sur captures (sauf le lecteur) | ⏳ |
 | Fiches sans résumé ni logo complétées (autres addons, puis TMDB par le NAS) | ✅ | ⏳ | ✅ addons et TMDB simulés (Swift et Python) | ⏳ |
 | Filmographie depuis « Avec » / « Réalisation » (Wikidata) | ✅ | ⏳ | ✅ réponses simulées | ⏳ |
 | Minuteur de mise en veille, « Êtes-vous toujours là ? » | ✅ | ⏳ | ✅ logique (minuteur, compteur, réglage) | ⏳ |

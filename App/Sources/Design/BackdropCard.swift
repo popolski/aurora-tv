@@ -166,7 +166,7 @@ struct BillboardInfo: View {
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 14 : 20) {
             TitleLogo(title: meta?.name ?? "", url: meta?.displayLogo, nonLatinOrigin: meta?.nonLatinOrigin ?? false,
-                      maxWidth: compact ? 560 : 640, maxHeight: compact ? 126 : 212,
+                      maxWidth: compact ? 560 : 640, maxHeight: compact ? 108 : 212,
                       font: compact ? .manrope(60, .heavy) : .manrope(88, .heavy))
             ZStack(alignment: .leading) {
                 if let meta { FactsRow(meta: meta, genres: compact ? 2 : 1, showsKind: !compact) }

@@ -65,7 +65,9 @@ Mise en place, une fois :
 **Captures d'écran.** Un second travail, « captures », compile l'app pour le simulateur Apple TV en
 mode démonstration, la photographie écran par écran et remplace les images de la release
 `screenshots` ; `journal.txt` y donne les erreurs de compilation et le résultat. Il ne produit pas
-d'IPA. Il se lance en poussant la branche `captures` (jamais par `main`), avec un message de commit
+d'IPA. `releve.txt` dit, pour chaque écran, quel élément a le focus et s'il est entièrement visible.
+Le lecteur n'y est pas testé : ce simulateur n'a pas de décodeur vidéo matériel et l'app s'y fige,
+même avec le lecteur d'Apple. Le travail se lance en poussant la branche `captures` (jamais par `main`), avec un message de commit
 sans `[skip ci]` :
 
 ```bash
