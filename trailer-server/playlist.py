@@ -82,7 +82,12 @@ def clean_title(raw, series=False):
         return []
     bare = BARE_YEAR_RE.match(text)
     if year is None and bare:  # « Wonder Woman 1984 » ou « Titre 2024 » : TMDB tranchera
-        return [(text, None), (bare.group(1), int(bare.group(2)))]
+        title = bare.group(1)
+        while SUFFIX_RE.search(title):
+            title = SUFFIX_RE.sub("", title)
+        if title != bare.group(1):  # « Titre FHD 2026 » : après une étiquette, c'est bien l'année
+            return [(title, int(bare.group(2)))]
+        return [(text, None), (title, int(bare.group(2)))]
     return [(text, year)]
 
 
