@@ -29,8 +29,6 @@ extension EnvironmentValues {
 /// Page de réglages : titre et explication à gauche, groupes de lignes à droite.
 struct SettingsPage<Content: View>: View {
     let title: String
-    /// Texte affiché tant qu'aucune ligne n'a le focus (toujours, sur iPad).
-    var intro: String?
     @ViewBuilder let content: () -> Content
     @State private var help = SettingsHelp()
 
@@ -47,7 +45,7 @@ struct SettingsPage<Content: View>: View {
                     if let name = help.title {
                         Text(name).font(.manrope(26, .bold)).foregroundStyle(Theme.textPrimary)
                     }
-                    if let text = help.title == nil ? intro : help.text {
+                    if let text = help.text {
                         Text(text).font(.manrope(24, .medium)).lineSpacing(5).foregroundStyle(Theme.textSecondary)
                     }
                 }
