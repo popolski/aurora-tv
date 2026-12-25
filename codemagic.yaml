@@ -121,3 +121,59 @@ workflows:
       - dist/*.ipa
       - dist/SHA256SUMS.txt
       - build-*.log
+
+  # Captures d'écran (simulateur Apple TV, mode démo) : montrent le rendu réel d'une modification
+  # avant d'en faire une version à installer. Ne produit pas d'IPA. Lancé en poussant la branche
+  # « captures » : main ne la déclenche jamais, pour ménager les minutes gratuites.
+  captures:
+    name: Captures d'écran (simulateur Apple TV)
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      xcode: 27.1
+      groups:
+        - github
+    cache:
+      cache_paths:
+        - $CM_BUILD_DIR/.spm
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: captures
+          include: true
+          source: true
+      cancel_previous_builds: true
+    scripts:
+      - name: Projet
+        script: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Captures
+        script: |
+          DEVICE=$(xcrun simctl list devices available | grep "Apple TV 4K" | grep -v "1080p" | tail -n1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+          mkdir -p shots
+          if [ -z "$DEVICE" ]; then
+            { echo "Aucun simulateur Apple TV"; xcrun simctl list runtimes; } | tee shots/journal.txt
+            exit 0
+          fi
+          STATUS=0
+          TEST_RUNNER_SCREENSHOTS_DIR="$CM_BUILD_DIR/shots" xcodebuild test \
+            -project Lanterne.xcodeproj -scheme Lanterne -destination "id=$DEVICE" \
+            -only-testing:LanterneUITests/ScreenshotTests \
+            -derivedDataPath build/dd-shots -clonedSourcePackagesDirPath .spm \
+            COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO > shots.log 2>&1 || STATUS=$?
+          # Lu depuis la release : seulement les erreurs, les avertissements de l'app et le résultat des tests.
+          { echo "Commit ${CM_COMMIT:0:8}, xcodebuild : $STATUS"
+            grep -E "error:|App/Sources.*warning:|Test Case .*(passed|failed)|TEST (SUCCEEDED|FAILED)|BUILD FAILED" shots.log | sort -u | head -n 120
+          } | tee shots/journal.txt
+          ls -la shots
+      - name: Publication sur la release « screenshots »
+        script: |
+          set -euo pipefail
+          export GH_TOKEN="$GITHUB_TOKEN"
+          gh release upload screenshots shots/* --repo popolski/aurora-tv --clobber
+          [ "$(ls shots/*.png 2>/dev/null | wc -l)" -gt 0 ]
+    artifacts:
+      - shots/*
+      - shots.log

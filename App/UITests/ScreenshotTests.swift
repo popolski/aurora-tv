@@ -118,7 +118,17 @@ final class ScreenshotTests: XCTestCase {
         focusContent()
         shot("09-reglages", wait: 2)
         var guardCount = 0
-        while !focusedLabel().contains("Tester le lecteur") && guardCount < 6 { press(.up); guardCount += 1 }
+        while !focusedLabel().hasPrefix("Lecteur") && guardCount < 8 { press(.down); guardCount += 1 }
+        if focusedLabel().hasPrefix("Lecteur") {
+            press(.select)
+            Thread.sleep(forTimeInterval: 1.5)
+            press(.down, times: 3)
+            shot("12-reglages-lecteur", wait: 1)
+            press(.menu)
+            Thread.sleep(forTimeInterval: 1)
+        }
+        guardCount = 0
+        while !focusedLabel().contains("Tester le lecteur") && guardCount < 8 { press(.up); guardCount += 1 }
         press(.select)
         if app.descendants(matching: .any)["test.h264"].waitForExistence(timeout: 10) {
             guardCount = 0
