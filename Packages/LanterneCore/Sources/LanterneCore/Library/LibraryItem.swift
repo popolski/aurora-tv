@@ -63,10 +63,11 @@ public struct LibraryItem: Sendable, Hashable, Codable, Identifiable {
     public var isInContinueWatching: Bool { type != "other" && (!removed || temp) && state.timeOffset > 0 }
     public var isWatched: Bool { state.timesWatched > 0 }
 
-    /// Doit être synchronisé (règle `should_sync` de stremio-core).
+    /// Doit être synchronisé (règle `should_sync` de stremio-core). Les titres de la playlist
+    /// n'existent que pour Aurora : le compte Stremio ne saurait pas les ouvrir.
     public func shouldSync(now: Date = Date()) -> Bool {
         let yearAgo = now.addingTimeInterval(-365 * 24 * 3600)
-        return type != "other" && (!removed || mtime > yearAgo)
+        return type != "other" && !PlaylistAddon.owns(id) && (!removed || mtime > yearAgo)
     }
 
     // MARK: Format API Stremio

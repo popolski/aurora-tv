@@ -74,9 +74,17 @@ sur TMDB (même clé que ci-dessus). Si l'adresse est de type Xtream
 (`get.php?username=…&password=…`), il demande au même serveur ses catégories « Ajoutés
 dernièrement », sinon les dates d'ajout de tout le catalogue, comme les apps de lecture. Pour une
 autre liste, il lit le fichier M3U et garde les catégories « Ajoutés dernièrement ». `GET /playlist/recent.json?type=movie|series` donne ces titres à Aurora, au plus
-200 par type. Seuls les **titres** sont utilisés : les liens de la liste ne sont ni gardés ni
-transmis, la lecture passe par vos addons. Un titre inconnu de TMDB et du catalogue de Stremio
-(Cinemeta) est ignoré, puis recherché de nouveau tous les 3 jours.
+200 par type. Pour un titre qui a une fiche IMDb, seul le **titre** est utilisé : la lecture
+passe par vos addons.
+
+**Titres sans fiche IMDb** (spectacles, émissions, sorties très récentes ; serveur Xtream
+seulement). Les addons cherchent par identifiant IMDb : ces titres ne peuvent venir que de votre
+abonnement. Aurora les marque « Playlist » et le service lui en donne la fiche, les épisodes et la
+vidéo (`/playlist/addon/…`, `/playlist/play/…`), sans jamais lui transmettre l'adresse de votre
+serveur : le NAS relaie la vidéo et la reprend si la connexion se coupe. Chaque lecture compte
+comme une connexion sur votre abonnement. Les catégories pour adultes, ou illisibles, sont
+écartées. Une fiche IMDb est recherchée de nouveau tous les 3 jours ; dès qu'elle existe, le titre
+repasse par vos addons. Un titre sorti de la liste reste lisible 180 jours, pour finir une lecture.
 
 L'adresse contient vos identifiants : elle va dans `.env`, jamais dans le dépôt ni dans
 `compose.yaml`, et n'apparaît pas dans les journaux. En SSH, dans le dossier du service (la
@@ -139,6 +147,8 @@ première installation (téléchargements Debian lents depuis le NAS).
 
 - **Réseau local uniquement.** Le service n'a pas d'authentification : ne redirigez pas
   son port depuis Internet.
+- Toute personne de votre réseau (ou de votre Tailscale) peut lire les titres « Playlist » par le
+  NAS, sans voir vos identifiants. Le reste du catalogue de votre abonnement n'est pas servi.
 - Seuls des identifiants au format YouTube (11 caractères) sont acceptés ; yt-dlp est
   appelé sans shell, avec une taille de fichier maximale.
 - Le conteneur tourne avec un utilisateur non administrateur.
@@ -148,7 +158,7 @@ première installation (téléchargements Debian lents depuis le NAS).
 ## Tests
 
 ```bash
-python3 -m unittest -v test_server test_topshelf test_localize test_discovery
+python3 -m unittest -v test_server test_topshelf test_localize test_discovery test_playlist test_playlist_addon
 ```
 
 Les tests remplacent yt-dlp et TMDB par des imitations : ils ne vérifient pas l'accès réel à

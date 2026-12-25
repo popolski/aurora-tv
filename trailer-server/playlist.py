@@ -5,7 +5,8 @@ Adresse de la liste : PLAYLIST_URL du fichier .env. Si elle est de type Xtream
 d'ajout (player_api.php), comme le font les apps de lecture ; sinon il lit la liste M3U et garde
 les catégories de type « Ajoutés dernièrement ». Chaque titre est cherché sur TMDB, puis dans le
 catalogue de Stremio, pour obtenir son identifiant IMDb. Aurora ne reçoit que des titres : ni l'adresse de la liste, qui
-contient les identifiants de l'utilisateur, ni les liens de lecture. L'adresse n'est jamais
+contient les identifiants de l'utilisateur, ni les liens de lecture (voir playlist_addon.py pour
+les titres sans fiche IMDb). L'adresse n'est jamais
 écrite sur le disque ni dans les journaux.
 
 Vérification sur le NAS : sudo docker exec aurora-trailers python /app/playlist.py
@@ -14,6 +15,7 @@ Ce que devient un titre : la même commande suivie de quelques mots du titre.
 import codecs
 import collections
 import difflib
+import hashlib
 import heapq
 import http.client
 import json
@@ -29,6 +31,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 import discovery
+import playlist_addon
 
 REFRESH = 6 * 3600
 RETRY = 30 * 60
@@ -38,6 +41,8 @@ CATALOGUE = "https://v3-cinemeta.strem.io/catalog"
 MAX_TITLES = 200                   # par type, après regroupement des versions
 MAX_CANDIDATES = 400               # titres cherchés : une partie est inconnue de TMDB
 MAX_NAMES = 4000                   # noms récents demandés au serveur : beaucoup de versions d'un même titre
+MAX_VERSIONS = 6                   # versions d'un même film sans fiche (FHD, 4K…)
+OFFERED_TTL = 180 * 86400          # titre sans fiche sorti de la liste : reprise encore possible
 MAX_BYTES = 800 * 1024 * 1024
 MAX_SECONDS = 15 * 60
 
@@ -52,6 +57,10 @@ YEAR_GROUP_RE = re.compile(r"[\[(]\s*((?:19|20)\d{2})\s*[\])]")
 BARE_YEAR_RE = re.compile(r"^(.+?)[\s\-–]+((?:19|20)\d{2})$")
 
 
+ADULT_GROUP_RE = re.compile(r"\b(adult\w*|x{3,}|porn\w*|eroti\w*|hentai|sex\w*)\b|[+\-]\s*18\b|\b18\s*\+", re.I)
+ADULT_NAME_RE = re.compile(r"\b(x{3,}|porn\w*|hentai)\b", re.I)
+
+
 def normalize(text):
     text = unicodedata.normalize("NFKD", text or "")
     text = "".join(c for c in text if not unicodedata.combining(c)).lower()
@@ -64,6 +73,11 @@ def is_recent_group(name, wanted=()):
     if wanted:
         return n in {normalize(w) for w in wanted}
     return bool(re.search(r"\bajout\w*\b.*\b(dernier\w*|recent\w*)|\b(dernier\w*|recent\w*|nouveaux)\b.*\bajout|recently added|last added", n))
+
+
+def is_adult_group(name):
+    plain = "".join(c for c in unicodedata.normalize("NFKD", name or "") if not unicodedata.combining(c))
+    return bool(ADULT_GROUP_RE.search(plain))
 
 
 def clean_title(raw, series=False):
@@ -153,6 +167,8 @@ def newest_entries(chunks, date_key, limit):
                 heapq.heappush(newest, (date, order, {
                     "name": name, "date": date, "ref": entry.get("series_id") or entry.get("stream_id"),
                     "tmdb": entry.get("tmdb") or entry.get("tmdb_id"),
+                    "ext": entry.get("container_extension"), "adult": str(entry.get("is_adult") or "0") != "0",
+                    "poster": entry.get("cover") or entry.get("stream_icon"), "group": str(entry.get("category_id")),
                     "year": discovery.year_of(str(entry.get("year") or entry.get("releaseDate")
                                                   or entry.get("release_date") or ""))}))
                 if len(newest) > limit:
@@ -226,6 +242,17 @@ class RecentAdditions:
             data = json.loads(b"".join(self._read(self._api_url(prefix), by_line=False)))
         except (OSError, ValueError, http.client.HTTPException):
             data = []
+        categories = {str(c["category_id"]): str(c.get("category_name") or "") for c in data
+                      if isinstance(c, dict) and c.get("category_id") is not None} if isinstance(data, list) else {}
+
+        def checked(entries):
+            """« safe » : catégorie connue, qui n'est pas réservée aux adultes."""
+            for entry in entries:
+                group = categories.get(entry["group"])
+                entry["safe"] = (group is not None and not is_adult_group(group) and not entry["adult"]
+                                 and not ADULT_NAME_RE.search(entry["name"]))
+            return entries
+
         groups = [c for c in data if isinstance(c, dict) and c.get("category_id") is not None
                   and is_recent_group(str(c.get("category_name") or ""), self.groups)] if isinstance(data, list) else []
         names = []
@@ -233,14 +260,15 @@ class RecentAdditions:
             names += newest_entries(self._read(self._api_url(listing, category_id=str(group["category_id"])),
                                                by_line=False), date, limit)
         if names:
-            return names, "catégorie " + ", ".join(str(g["category_name"]) for g in groups[:6])
-        return newest_entries(self._read(self._api_url(listing), by_line=False), date, limit), \
+            return checked(names), "catégorie " + ", ".join(str(g["category_name"]) for g in groups[:6])
+        return checked(newest_entries(self._read(self._api_url(listing), by_line=False), date, limit)), \
             "dates d'ajout du serveur"
 
     @staticmethod
     def _candidates(kind, entries, limit=MAX_CANDIDATES):
-        """Titres à chercher {titles, tmdb, ref}, sans doublon (4K, VOSTFR, épisodes…)."""
-        out, seen = [], set()
+        """Titres à chercher {titles, tmdb, ref, safe, poster, versions}, sans doublon (4K, VOSTFR,
+        épisodes…) ; un titre n'est « safe » que si toutes ses versions le sont."""
+        out, seen = [], {}
         for entry in entries:
             titles = clean_title(entry["name"], series=kind == "series")
             if not titles:
@@ -248,11 +276,17 @@ class RecentAdditions:
             if len(titles) == 1 and titles[0][1] is None and entry.get("year"):
                 titles = [(titles[0][0], entry["year"])]
             key = (normalize(titles[0][0]), titles[0][1])
-            if key[0] and key not in seen:
-                seen.add(key)
-                out.append({"titles": titles, "tmdb": entry.get("tmdb"), "ref": entry.get("ref")})
-                if len(out) >= limit:
-                    break
+            if key[0] and key not in seen and len(out) < limit:
+                seen[key] = {"titles": titles, "tmdb": entry.get("tmdb"), "ref": entry.get("ref"),
+                             "poster": entry.get("poster"), "safe": True, "versions": []}
+                out.append(seen[key])
+            if key not in seen:
+                continue
+            seen[key]["safe"] = seen[key]["safe"] and entry.get("safe", False)
+            ref = str(entry.get("ref") or "")
+            if re.fullmatch(r"\d{1,12}", ref) and len(seen[key]["versions"]) < MAX_VERSIONS:
+                seen[key]["versions"].append({"ref": ref, "ext": playlist_addon.extension(entry.get("ext")),
+                                              "name": " ".join(entry["name"].split())[:200]})
         return out
 
     def _recent(self):
@@ -396,6 +430,38 @@ class RecentAdditions:
                 close.append((likeness, r))
         return max(close, key=lambda c: c[0])[1] if close else None
 
+    @staticmethod
+    def _unlisted(kind, wanted):
+        """Titre sans fiche, lisible seulement depuis la liste, ou None (sans numéro, ou catégorie
+        réservée aux adultes ou inconnue : aucun catalogue ne permet de le vérifier)."""
+        if not wanted.get("safe") or not wanted.get("versions"):
+            return None
+        title, year = wanted["titles"][-1]
+        versions = wanted["versions"] if kind == "movie" else wanted["versions"][:1]
+        first = min((v["ref"] for v in versions), key=int)
+        poster = wanted.get("poster")
+        return f"aurora:{'s' if kind == 'series' else 'm'}{first}", {
+            "type": kind, "title": title[:200], "year": year, "versions": versions, "seen": time.time(),
+            "poster": poster if isinstance(poster, str) and poster.startswith(("http://", "https://")) else None}
+
+    def offered(self, item):
+        """Titre sans fiche proposé par Aurora, ou None."""
+        with self.lock:
+            same = self.enabled and self.data.get("server") == self._server()
+            return (self.data.get("offered") or {}).get(item) if same else None
+
+    def _server(self):
+        """Empreinte du fournisseur : ses numéros de vidéo ne valent que chez lui."""
+        return hashlib.sha256(urllib.parse.urlsplit(self.url).netloc.encode()).hexdigest()[:16]
+
+    def media_url(self, kind, ref, ext):
+        """Adresse d'une vidéo du serveur ; contient les identifiants, ne doit pas quitter le NAS."""
+        parts = urllib.parse.urlsplit(self.url)
+        query = urllib.parse.parse_qs(parts.query)
+        path = "/".join([parts.path.rsplit("/", 1)[0], kind, urllib.parse.quote(query["username"][0], safe=""),
+                         urllib.parse.quote(query["password"][0], safe=""), f"{ref}.{ext}"])
+        return urllib.parse.urlunsplit((parts.scheme, parts.netloc, path, "", ""))
+
     def _failed(self, why):
         self.status = why
         self.log(f"ajoutés dernièrement : {why}")
@@ -414,12 +480,17 @@ class RecentAdditions:
         if not any(recent.values()):
             # Compte expiré, page d'erreur, catégorie renommée… : l'ancienne liste reste.
             return self._failed("aucun titre « ajoutés dernièrement » trouvé dans la liste")
-        data, failures = {"known": {}}, 0
+        data, failures = {"known": {}, "server": self._server()}, 0
+        data["offered"] = {item: entry for item, entry in (self.data.get("offered") or {}).items()
+                           if self.data.get("server") == data["server"]
+                           and entry.get("seen", 0) > time.time() - OFFERED_TTL}
         for kind, titles in recent.items():
             with ThreadPoolExecutor(max_workers=4) as pool:
                 resolved = list(pool.map(lambda t: self._resolve(kind, t), titles))
-            seen, data[kind] = set(), []
-            for key, entry in resolved:
+            seen, data[kind], unlisted = set(), [], 0
+            # Un nom sans année déjà reconnu ailleurs dans la liste est une autre version du même titre.
+            same = {normalize(w["titles"][0][0]) for w, (_, e) in zip(titles, resolved) if e and e["item"]}
+            for wanted, (key, entry) in zip(titles, resolved):
                 if entry is None:
                     failures += 1
                     continue
@@ -428,7 +499,19 @@ class RecentAdditions:
                 if item and item["imdb"] not in seen and len(data[kind]) < MAX_TITLES:
                     seen.add(item["imdb"])
                     data[kind].append(item)
-            self.log(f"ajoutés dernièrement ({kind}) : {len(data[kind])} reconnus sur {len(titles)}")
+                extra = None if item else self._unlisted(kind, wanted)
+                name = normalize(wanted["titles"][-1][0])
+                if extra and len(data[kind]) < MAX_TITLES and name not in seen \
+                        and not (wanted["titles"][-1][1] is None and name in same):
+                    seen.add(name)
+                    unlisted += 1
+                    ident, offer = extra
+                    data["offered"][ident] = offer
+                    data[kind].append({"id": ident, "imdb": None, "type": kind, "title": offer["title"],
+                                       "year": offer["year"], "background": None,
+                                       "poster": f"/playlist/image/{ident}.jpg" if offer["poster"] else None})
+            self.log(f"ajoutés dernièrement ({kind}) : {len(data[kind]) - unlisted} reconnus sur {len(titles)}, "
+                     f"{unlisted} lus depuis la liste")
         if failures:
             # TMDB en panne : on garde les listes affichées, et ce qui a été trouvé pour la suite.
             self.log(f"ajoutés dernièrement : {failures} recherches sans réponse, nouvel essai plus tard")
@@ -474,7 +557,7 @@ class RecentAdditions:
         unknown = [key.split(":", 2)[2].rsplit(":", 1)[0] for key, entry in (self.data.get("known") or {}).items()
                    if not entry.get("item") and key.count(":") >= 3]
         if unknown:
-            out.append(f"Sans fiche connue, donc absents d'Aurora ({len(unknown)}) :")
+            out.append(f"Sans fiche connue, lus depuis votre liste si leur catégorie le permet ({len(unknown)}) :")
             out += [f"    {name}" for name in unknown[:80]]
         if any(line.startswith("✓") for line in out):
             return "\n".join(out)
@@ -504,6 +587,9 @@ class RecentAdditions:
                     answer = (f"{item['title']} ({item['imdb']})" if item
                               else "connu de TMDB, mais encore sans identifiant IMDb" if self.finder.without_imdb
                               else "inconnu de TMDB et du catalogue de Stremio")
+                    if not item:
+                        answer += (" : lu depuis votre liste" if self._unlisted(kind, wanted) else
+                                   " : non affiché (catégorie pour adultes, ou illisible)")
                 except (OSError, ValueError, http.client.HTTPException) as e:
                     answer = f"TMDB n'a pas répondu ({type(e).__name__})"
                 out.append(f"{label} : {entry['name']} — {day}, {rank}\n    → {answer}")

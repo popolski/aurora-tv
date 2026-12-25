@@ -24,7 +24,7 @@ final class AvailableTitlesModel {
     private static let parallel = 5
 
     func start(_ list: [MetaItem], app: AppModel) {
-        let current = app.addons.map(\.transportURL)
+        let current = app.installedAddons.map(\.transportURL)
         guard list.map(\.id) != items.map(\.id) || current != addons else { return }
         items = list
         addons = current
@@ -47,7 +47,7 @@ final class AvailableTitlesModel {
         isChecking = true
         let goal = titles.count + Self.step
         let checker = app.availability
-        let installed = app.addons
+        let installed = app.installedAddons
         let server = app.settings.playback.streamingServer
         let hideCam = app.settings.sources.hideCam
         task = Task { [weak self] in
@@ -56,7 +56,9 @@ final class AvailableTitlesModel {
                 let answers = await withTaskGroup(of: (Int, Availability).self) { group in
                     for (index, meta) in batch.enumerated() {
                         group.addTask {
-                            (index, await checker.check(meta, addons: installed, streamingServer: server, hideCam: hideCam))
+                            // Titre de la playlist : lu par le NAS, les addons ne le connaissent pas.
+                            if PlaylistAddon.owns(meta.id) { return (index, .available) }
+                            return (index, await checker.check(meta, addons: installed, streamingServer: server, hideCam: hideCam))
                         }
                     }
                     var all: [Int: Availability] = [:]

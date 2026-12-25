@@ -91,7 +91,7 @@ cd Packages/LanterneCore && swift test   # logique métier (153 tests)
 ```
 
 ```bash
-cd trailer-server && python3 -m unittest -v test_server test_topshelf test_localize test_discovery test_playlist   # service NAS
+cd trailer-server && python3 -m unittest -v test_server test_topshelf test_localize test_discovery test_playlist test_playlist_addon   # service NAS
 ```
 
 Avec un Mac : `brew install xcodegen`, puis `xcodegen generate` et ouvrir `Lanterne.xcodeproj`.

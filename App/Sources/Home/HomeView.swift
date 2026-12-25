@@ -218,7 +218,7 @@ struct HomeView: View {
         if home.rows.isEmpty && model.continueWatching.isEmpty && model.isBootstrapped {
             MessageView(systemImage: "puzzlepiece.extension",
                         title: "Aucun catalogue",
-                        message: model.addons.isEmpty
+                        message: model.installedAddons.isEmpty
                             ? "Aucun addon n'est disponible. Vérifiez la connexion réseau ou ajoutez des addons dans Réglages."
                             : "Vos addons ne proposent pas de catalogue affichable sur l'accueil.")
         }
@@ -396,7 +396,7 @@ struct MetaPosterLink: View {
     var body: some View {
         PosterCard(title: meta.name, imageURL: meta.poster,
                    fallbackURL: PosterFallback.url(id: meta.id, poster: meta.poster), subtitle: meta.displayYear, shape: meta.posterShape,
-                   inCinema: meta.isInCinema, route: .meta(meta),
+                   badge: PlaylistAddon.owns(meta.id) ? "Playlist" : nil, inCinema: meta.isInCinema, route: .meta(meta),
                    onFocus: onFocus.map { callback in { callback(meta) } })
             .opacity(model.isDimmed(meta) ? 0.45 : 1)
     }

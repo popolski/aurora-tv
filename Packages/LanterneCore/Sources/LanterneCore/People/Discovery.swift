@@ -2,6 +2,7 @@ import Foundation
 
 /// Titre proposé par la découverte (TMDB via le service du NAS).
 public struct DiscoveryItem: Sendable, Hashable, Identifiable {
+    /// Identifiant IMDb, ou `aurora:…` pour un titre lu depuis la playlist (`PlaylistAddon`).
     public var imdbID: String
     public var type: String
     public var title: String
@@ -62,7 +63,7 @@ public actor DiscoveryClient {
         }
         switch response.status {
         case 200:
-            let items = Self.parseRecommendations(response.data).filter { $0.type == type }
+            let items = Self.parseRecent(response.data, server: server).filter { $0.type == type }
             // Liste vide : le NAS est peut-être encore en train de la lire, on redemandera.
             if !items.isEmpty { recentCache[key] = (Date(), items) }
             return .items(items)
@@ -111,16 +112,34 @@ public actor DiscoveryClient {
         return url
     }
 
-    public static func parseRecommendations(_ data: Data) -> [DiscoveryItem] {
+    public static func parseRecommendations(_ data: Data) -> [DiscoveryItem] { parse(data, playlistServer: nil) }
+
+    /// Ajouts récents : fiches IMDb, et titres sans fiche lus depuis la playlist.
+    public static func parseRecent(_ data: Data, server: URL) -> [DiscoveryItem] { parse(data, playlistServer: server) }
+
+    private static func parse(_ data: Data, playlistServer: URL?) -> [DiscoveryItem] {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let items = object["items"] as? [[String: Any]] else { return [] }
         var seen = Set<String>()
         return items.compactMap { raw in
-            guard let imdb = raw["imdb"] as? String, FilmographyClient.isIMDbID(imdb), seen.insert(imdb).inserted,
-                  let title = raw["title"] as? String, !title.isEmpty else { return nil }
+            guard let title = raw["title"] as? String, !title.isEmpty else { return nil }
+            let imdb: String
+            var poster = image(raw["poster"])
+            if let id = raw["imdb"] as? String, FilmographyClient.isIMDbID(id) {
+                imdb = id
+            } else if let server = playlistServer, let id = raw["id"] as? String, PlaylistAddon.owns(id) {
+                imdb = id
+                // Affiche relayée par le NAS, jamais une adresse choisie par la réponse.
+                let path = "/playlist/image/\(id).jpg"
+                poster = raw["poster"] as? String == path
+                    ? URL(string: server.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + path) : nil
+            } else {
+                return nil
+            }
+            guard seen.insert(imdb).inserted else { return nil }
             let type = (raw["type"] as? String) == ContentType.series ? ContentType.series : ContentType.movie
             return DiscoveryItem(imdbID: imdb, type: type, title: String(title.prefix(200)),
-                                 year: raw["year"] as? Int, poster: image(raw["poster"]), background: image(raw["background"]))
+                                 year: raw["year"] as? Int, poster: poster, background: image(raw["background"]))
         }
     }
 

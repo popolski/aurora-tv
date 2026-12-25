@@ -74,7 +74,14 @@ final class AppModel {
     @ObservationIgnored let log = LogChannel("app")
 
     // État observé par l'interface.
-    var addons: [AddonDescriptor] = []
+    /// Addons installés par l'utilisateur.
+    private(set) var installedAddons: [AddonDescriptor] = []
+    /// Addons interrogés : ceux de l'utilisateur, puis les titres sans fiche IMDb de sa playlist,
+    /// servis par le NAS (jamais enregistrés ni envoyés au compte Stremio).
+    var addons: [AddonDescriptor] {
+        guard !isUITest, let server = settings.trailers.server else { return installedAddons }
+        return installedAddons + [PlaylistAddon.descriptor(server: server)]
+    }
     var addonStatuses: [AddonRegistry.Status] = []
     var continueWatching: [LibraryItem] = []
     var libraryItems: [LibraryItem] = []
@@ -217,7 +224,7 @@ final class AppModel {
     }
 
     func reloadAddons() async {
-        addons = await registry.activeDescriptors(hideAdult: settings.hideAdultContent)
+        installedAddons = await registry.activeDescriptors(hideAdult: settings.hideAdultContent)
         addonStatuses = await registry.statuses()
     }
 

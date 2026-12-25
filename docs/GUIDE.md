@@ -112,7 +112,10 @@ Astuce : appui long sur une carte de « Continuer à regarder » pour la retirer
   proposent vraiment** : au moins une source prête à lire, ni hors cache, ni CAM si vous les
   masquez. Pour une série, l'épisode le plus récent est vérifié, puis le premier. La première
   ouverture prend du temps, le temps d'interroger les addons ; les réponses sont gardées un jour.
-  La lecture passe par vos addons, pas par la liste. Configuration : `trailer-server/README.md`.
+  La lecture passe par vos addons. Configuration : `trailer-server/README.md`.
+- Étiquette **Playlist** : titre sans fiche IMDb (spectacle, émission, sortie très récente), que les
+  addons ne peuvent pas chercher. Il se lit depuis votre abonnement, par le NAS, qui doit être
+  allumé et joignable. Sa progression reste dans Aurora, sans aller sur votre compte Stremio.
 - **Fond immersif** : l'image du titre sélectionné remplit l'écran (fondu enchaîné), avec au-dessus
   de la grille son logo, ses informations (année, genres, durée, note IMDb) et son résumé.
   Grille de 6 affiches par ligne ; tant que rien n'est sélectionné, le premier titre est mis en avant.

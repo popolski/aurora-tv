@@ -28,7 +28,7 @@ struct SettingsView: View {
                 NavigationLink {
                     AddonsView()
                 } label: {
-                    SettingsRow(icon: "puzzlepiece.extension", title: "Addons", value: "\(app.addons.count) actif(s)")
+                    SettingsRow(icon: "puzzlepiece.extension", title: "Addons", value: "\(app.installedAddons.count) actif(s)")
                 }
                 NavigationLink {
                     HomeSettingsView()

@@ -227,6 +227,8 @@ public enum URLPolicy {
 
     public static func isLocalHost(_ host: String) -> Bool {
         let h = host.lowercased()
+        // Nom d'une machine du réseau (« nas ») ou Tailscale : jamais des sites d'Internet.
+        if h.hasSuffix(".ts.net") || (!h.isEmpty && !h.contains(".") && !h.contains(":")) { return true }
         if h == "localhost" || h.hasSuffix(".local") || h.hasSuffix(".lan") || h.hasSuffix(".home.arpa") { return true }
         let parts = h.split(separator: ".").compactMap { Int($0) }
         guard parts.count == 4, parts.allSatisfy({ (0...255).contains($0) }) else { return false }

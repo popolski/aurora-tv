@@ -31,7 +31,8 @@ Dernière mise à jour : 4 novembre 2026, build 52.
 | Source de secours automatique (deux essais au plus) | ✅ | ✅ (build 106) | ✅ choix de la source | ⏳ |
 | Liens hors cache classés après les liens prêts | ✅ | ✅ (build 106) | ✅ | ⏳ |
 | « Ajoutés dernièrement » (serveur Xtream ou liste M3U, par le NAS) | ✅ | ✅ (build 107) | ✅ serveur, liste, TMDB et pannes simulés | ✅ (build 107, 60 films et 60 séries reconnus) |
-| « Ajoutés dernièrement » limité à ce que les addons proposent ; titres approchants reconnus | ✅ | ⏳ | ✅ addons, serveur et TMDB simulés | ⏳ |
+| « Ajoutés dernièrement » limité à ce que les addons proposent ; titres approchants reconnus | ✅ | ✅ (build 109) | ✅ addons, serveur et TMDB simulés | ⏳ |
+| Titres sans fiche IMDb lus depuis la playlist, relayés par le NAS | ✅ | ⏳ | ✅ serveur Xtream simulé (redirection, coupures, plages) | ⏳ |
 | Affiches : second essai sans le cache disque, affiche de secours (metahub), échecs dans les journaux | ✅ | ✅ (build 108) | ✅ essais et choix du secours | ✅ (build 108) ; service d'affiches en panne non identifié |
 | Filmographie depuis « Avec » / « Réalisation » (Wikidata) | ✅ | ⏳ | ✅ réponses simulées | ⏳ |
 | Minuteur de mise en veille, « Êtes-vous toujours là ? » | ✅ | ⏳ | ✅ logique (minuteur, compteur, réglage) | ⏳ |

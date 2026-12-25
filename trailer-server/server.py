@@ -40,6 +40,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import discovery
 import localize
 import playlist
+import playlist_addon
 
 try:  # Pillow : facultatif (images du carrousel Top Shelf)
     import topshelf
@@ -374,6 +375,12 @@ def item_query(path):
     return kind, fallback
 
 
+PLAYLIST_ADDON_RE = re.compile(r"^/playlist/addon/(meta|stream)/(movie|series)/([a-z0-9:]{1,40})\.json$")
+PLAYLIST_PLAY_RE = re.compile(rf"^/playlist/play/({playlist_addon.ITEM_PATTERN})/(\d{{1,12}})\.([a-z0-9]{{2,4}})$")
+PLAYLIST_IMAGE_RE = re.compile(rf"^/playlist/image/({playlist_addon.ITEM_PATTERN})\.jpg$")
+HOST_RE = re.compile(r"^[A-Za-z0-9._-]{1,253}(:\d{1,5})?$|^\[[0-9A-Fa-f:.]{2,45}\](:\d{1,5})?$")
+
+
 def make_handler(cache, localizer=None, backups=None, finder=None, recent=None):
     if localizer is None:
         localizer = localize.TrailerLocalizer("", None, log=log)
@@ -383,6 +390,8 @@ def make_handler(cache, localizer=None, backups=None, finder=None, recent=None):
         finder = discovery.Discovery(localizer, None, log=log)
     if recent is None:
         recent = playlist.RecentAdditions("", finder, None, log=log)
+
+    unlisted = playlist_addon.PlaylistAddon(recent)
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "aurora-trailers/1"
@@ -468,6 +477,9 @@ def make_handler(cache, localizer=None, backups=None, finder=None, recent=None):
                     self._error(HTTPStatus.SERVICE_UNAVAILABLE, "PLAYLIST_URL ou clé TMDB absente (fichier .env du NAS)")
                     return
                 self._json(HTTPStatus.OK, {"items": recent.items(item_query(self.path)[0])})
+                return
+            if path.startswith("/playlist/"):
+                self._serve_unlisted(urllib.parse.unquote(path), head)
                 return
             tm = TMDB_PATH_RE.match(path)
             if tm:
@@ -556,6 +568,67 @@ def make_handler(cache, localizer=None, backups=None, finder=None, recent=None):
                         remaining -= len(chunk)
             except (BrokenPipeError, ConnectionResetError):
                 pass  # le lecteur a interrompu la lecture : normal
+
+        def _serve_unlisted(self, path, head):
+            """Titres sans fiche IMDb, servis depuis la liste de l'utilisateur (playlist_addon.py)."""
+            image, play = PLAYLIST_IMAGE_RE.match(path), PLAYLIST_PLAY_RE.match(path)
+            if play:
+                self._serve_playlist_video(*play.groups(), head)
+                return
+            if image:
+                found = unlisted.image(image.group(1))
+                if found:
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", found[0])
+                    self.send_header("Content-Length", str(len(found[1])))
+                    self.send_header("Cache-Control", "public, max-age=86400")
+                    self.end_headers()
+                    if not head:
+                        self.wfile.write(found[1])
+                    return
+            wanted, host = PLAYLIST_ADDON_RE.match(path), self.headers.get("Host") or ""
+            if wanted and HOST_RE.match(host):
+                scheme = "https" if self.headers.get("X-Forwarded-Proto") == "https" else "http"
+                resource, _, item = wanted.groups()
+                answer = (unlisted.meta if resource == "meta" else unlisted.streams)(item, f"{scheme}://{host}")
+                if answer is not None:
+                    self._json(HTTPStatus.OK, {"meta" if resource == "meta" else "streams": answer})
+                    return
+            self._error(HTTPStatus.NOT_FOUND, "inconnu")
+
+        def _serve_playlist_video(self, item, ref, ext, head):
+            url = unlisted.source(item, ref, ext)
+            if not url:
+                self._error(HTTPStatus.NOT_FOUND, "inconnu")
+                return
+            try:
+                relay = playlist_addon.Relay(unlisted, url, self.headers.get("Range"))
+            except playlist_addon.Refused as e:
+                log(f"liste de lecture, {item} : {e}")
+                self._error(HTTPStatus(e.status), str(e))
+                return
+            try:
+                self.send_response(HTTPStatus.PARTIAL_CONTENT if relay.partial else HTTPStatus.OK)
+                self.send_header("Content-Type", playlist_addon.VIDEO_TYPES[ext])
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Cache-Control", "no-store")
+                if relay.range:
+                    self.send_header("Content-Range", relay.range)
+                if relay.length is None:
+                    self.send_header("Connection", "close")
+                else:
+                    self.send_header("Content-Length", str(relay.length))
+                self.end_headers()
+                if not head:
+                    for block in relay.chunks():
+                        self.wfile.write(block)
+                    if not relay.complete:
+                        log(f"liste de lecture, {item} : interrompu par le serveur après {relay.sent} octets")
+                        self.close_connection = True
+            except (BrokenPipeError, ConnectionResetError):
+                self.close_connection = True  # le lecteur a changé de position ou s'est arrêté : normal
+            finally:
+                relay.close()
 
         def _serve_topshelf(self, item_id, head):
             if topshelf is None:
