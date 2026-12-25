@@ -1,5 +1,6 @@
 """Lecture des titres sans fiche IMDb : vrai serveur Xtream simulé, relayé par le service."""
 import http.client
+import io
 import json
 import os
 import tempfile
@@ -95,6 +96,11 @@ class Xtream(BaseHTTPRequestHandler):
 
 
 class PlaylistAddonTests(unittest.TestCase):
+    tmdb = {"/3/search/tv": {"results": [{"id": 9, "name": "Les caméras cachées de François Damiens",
+                                          "first_air_date": "2026-12-18"}]},
+            "/3/tv/9": {"id": 9, "overview": "Résumé de TMDB.", "backdrop_path": "/fond.jpg",
+                        "images": {"logos": [{"iso_639_1": "fr", "file_path": "/logo.png"}]}}}
+
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
@@ -102,12 +108,12 @@ class PlaylistAddonTests(unittest.TestCase):
         Xtream.base = f"http://127.0.0.1:{cls.xtream.server_address[1]}"
         cls.logs = []
 
-        def opener(req, timeout=None):  # TMDB et Cinemeta ne connaissent aucun de ces titres
+        def opener(req, timeout=None):  # TMDB ne connaît que la série, sans identifiant IMDb
             host = urllib.parse.urlsplit(req.full_url).hostname
             if host == "127.0.0.1":
                 return urllib.request.urlopen(req, timeout=timeout)
-            import io
-            return io.BytesIO(b'{"results": [], "metas": []}')
+            path = urllib.parse.urlsplit(req.full_url).path
+            return io.BytesIO(json.dumps(cls.tmdb.get(path, {"results": [], "metas": []})).encode())
 
         loc = localize.TrailerLocalizer("clé", None, opener=opener)
         cls.recent = playlist.RecentAdditions(f"{Xtream.base}/get.php?username=moi&password=secret",
@@ -189,6 +195,17 @@ class PlaylistAddonTests(unittest.TestCase):
         self.assertEqual(Xtream.seen[-1], "/series/moi/secret/502.mkv")
         self.refused("/playlist/play/aurora:s42/999.mkv", 404)
         self.refused("/playlist/addon/stream/series/aurora%3As42%3A1%3A9.json", 404)
+
+    def test_sheet_is_completed_by_tmdb(self):
+        meta = self.json("/playlist/addon/meta/series/aurora%3As42.json")["meta"]
+        self.assertEqual(meta["logo"], "https://image.tmdb.org/t/p/original/logo.png")
+        self.assertEqual(meta["background"], "https://image.tmdb.org/t/p/w1280/fond.jpg")
+        # Le résumé du fournisseur, quand il existe, est gardé.
+        self.assertEqual(meta["description"], "François piège des inconnus.")
+        self.assertNotIn("logo", self.json("/playlist/addon/meta/movie/aurora%3Am10.json")["meta"])
+
+    def test_tmdb_sheet_route(self):
+        self.refused("/tmdb/sheet/tt0133093.json?type=movie", 503)  # service lancé sans clé TMDB
 
     def test_video_ranges_and_head(self):
         path = self.video()

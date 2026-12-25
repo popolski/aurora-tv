@@ -311,13 +311,15 @@ class RecentAdditions:
                 out[kind] = self._candidates(kind, names[kind])
         return out
 
-    def _item(self, kind, found):
-        """Titre pour Aurora d'après une fiche TMDB, ou None si elle n'a pas d'identifiant IMDb."""
+    def _item(self, kind, found, wanted):
+        """Titre pour Aurora d'après une fiche TMDB, ou None si elle n'a pas d'identifiant IMDb
+        (son numéro TMDB est alors gardé dans `wanted` : il donne au moins le résumé et le logo)."""
         media = "tv" if kind == "series" else "movie"
         imdb = self.finder._imdb_of(media, found["id"])
         if not imdb:
             if f"{media}:{found['id']}" not in self.finder.without_imdb:
                 raise OSError("TMDB injoignable")  # pas de réponse, à ne pas prendre pour « aucun identifiant »
+            wanted.setdefault("unlinked", found["id"])
             return None
         return {"imdb": imdb, "type": kind,
                 "title": found.get("title") or found.get("name") or imdb,
@@ -325,7 +327,7 @@ class RecentAdditions:
                 "poster": discovery.image(found.get("poster_path"), "w342"),
                 "background": discovery.image(found.get("backdrop_path"), "w1280")}
 
-    def _by_tmdb(self, kind, tmdb_id):
+    def _by_tmdb(self, kind, tmdb_id, wanted):
         """Titre dont le serveur donne l'identifiant TMDB."""
         if not re.fullmatch(r"[1-9]\d{0,9}", str(tmdb_id or "")):
             return None
@@ -335,37 +337,56 @@ class RecentAdditions:
             if e.code == 404:
                 return None
             raise
-        return self._item(kind, found) if isinstance(found, dict) and found.get("id") else None
+        return self._item(kind, found, wanted) if isinstance(found, dict) and found.get("id") else None
 
-    def _server_tmdb(self, kind, ref):
-        """Identifiant TMDB de la fiche détaillée du serveur, s'il en donne un."""
+    def _server_sheet(self, kind, ref):
+        """(identifiant TMDB, année) d'après la fiche détaillée du serveur, None si elle ne les donne pas."""
         name, key = ("get_series_info", "series_id") if kind == "series" else ("get_vod_info", "vod_id")
         url = self._api_url(name, **{key: str(ref)}) if ref else None
         if not url:
-            return None
+            return None, None
         try:
             data = json.loads(b"".join(self._read(url, by_line=False)))
         except (OSError, ValueError, http.client.HTTPException):
-            return None
+            return None, None
         info = data.get("info") if isinstance(data, dict) else None
-        return (info.get("tmdb_id") or info.get("tmdb")) if isinstance(info, dict) else None
+        if not isinstance(info, dict):
+            return None, None
+        dates = (info.get(k) for k in ("releasedate", "releaseDate", "release_date", "year"))
+        return info.get("tmdb_id") or info.get("tmdb"), next((y for y in map(discovery.year_of, map(str, dates)) if y), None)
 
     def _search(self, kind, wanted):
         """Titre pour Aurora, ou None si TMDB ne le connaît pas ; lève une erreur en cas de panne.
-        Identifiant TMDB du serveur, puis recherche du nom, puis fiche détaillée du serveur."""
-        item = self._by_tmdb(kind, wanted["tmdb"])
+        Identifiant TMDB du serveur, puis recherche du nom, puis fiche détaillée du serveur. Celle-ci
+        passe en premier quand le nom n'a pas d'année : c'est elle qui départage les homonymes."""
+        item = self._by_tmdb(kind, wanted["tmdb"], wanted)
         if item:
             return item
-        media = "tv" if kind == "series" else "movie"
-        for title, year in wanted["titles"]:
-            data = self.finder.loc._get(f"/search/{media}", {"query": title, "language": "fr-FR",
-                                                              "include_adult": "false"})
-            found = self._pick(data.get("results") or [], title, year)
-            item = self._item(kind, found) if found else None
+        titles, sheet, guessed = wanted["titles"], None, False
+        if not wanted["tmdb"] and all(year is None for _, year in titles):
+            sheet = self._server_sheet(kind, wanted["ref"])
+            item = self._by_tmdb(kind, sheet[0], wanted)
             if item:
                 return item
-        item = None if wanted["tmdb"] else self._by_tmdb(kind, self._server_tmdb(kind, wanted["ref"]))
-        return item or self._by_catalogue(kind, wanted["titles"])
+            if sheet[1]:
+                titles, guessed = [(title, sheet[1]) for title, _ in titles], True
+        media = "tv" if kind == "series" else "movie"
+        for title, year in titles:
+            data = self.finder.loc._get(f"/search/{media}", {"query": title, "language": "fr-FR",
+                                                              "include_adult": "false"})
+            results = data.get("results") or []
+            found = self._pick(results, title, year)
+            if not found and guessed:
+                # Année de la fiche parfois fausse (date du dernier épisode…) : le nom suffit s'il
+                # n'y a pas d'homonyme.
+                same = [r for r in results if self._pick([r], title, None)]
+                found = same[0] if len(same) == 1 else None
+            item = self._item(kind, found, wanted) if found else None
+            if item:
+                return item
+        if not wanted["tmdb"] and sheet is None:
+            item = self._by_tmdb(kind, self._server_sheet(kind, wanted["ref"])[0], wanted)
+        return item or self._by_catalogue(kind, titles)
 
     def _by_catalogue(self, kind, titles):
         """Catalogue de Stremio (Cinemeta), pour les titres récents que TMDB ne relie pas encore à
@@ -398,7 +419,7 @@ class RecentAdditions:
     def _resolve(self, kind, wanted):
         """(clé, entrée de la mémoire) ; une panne donne (clé, None) et n'est pas retenue."""
         title, year = wanted["titles"][0]
-        key = f"3:{kind}:{title}:{year}"  # « 3 » : règles de recherche, à changer avec elles
+        key = f"4:{kind}:{title}:{year}"  # « 4 » : règles de recherche, à changer avec elles
         known = (self.data.get("known") or {}).get(key)
         if known and known.get("until", 0) > time.time():
             return key, known
@@ -406,7 +427,10 @@ class RecentAdditions:
             item = self._search(kind, wanted)
         except (OSError, ValueError, http.client.HTTPException):  # URLError et HTTPError comprises
             return key, None
-        return key, {"item": item, "until": time.time() + (FOUND_TTL if item else UNKNOWN_TTL)}
+        entry = {"item": item, "until": time.time() + (FOUND_TTL if item else UNKNOWN_TTL)}
+        if not item and wanted.get("unlinked"):
+            entry["tmdb"] = wanted["unlinked"]
+        return key, entry
 
     @staticmethod
     def _pick(results, title, year):
@@ -506,6 +530,7 @@ class RecentAdditions:
                     seen.add(name)
                     unlisted += 1
                     ident, offer = extra
+                    offer["tmdb"] = entry.get("tmdb")
                     data["offered"][ident] = offer
                     data[kind].append({"id": ident, "imdb": None, "type": kind, "title": offer["title"],
                                        "year": offer["year"], "background": None,

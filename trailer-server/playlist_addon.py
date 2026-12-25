@@ -142,9 +142,18 @@ class PlaylistAddon:
                "director": names(info.get("director")), "runtime": minutes(info),
                "releaseInfo": str(year) if year else None, "background": secure_image(info.get("backdrop_path")),
                "poster": f"{base}/playlist/image/{item}.jpg" if offered.get("poster") else None}
+        out.update(self._presentation(offered, info, out))
         if offered["type"] == "series":
             out["videos"] = [self._video(item, *episode) for episode in self._episodes(item) or []]
         return {k: v for k, v in out.items() if v not in (None, "", [])}
+
+    def _presentation(self, offered, info, known):
+        """Ce que TMDB ajoute à la fiche du fournisseur : logo, et résumé ou image s'ils manquent."""
+        tmdb = str(offered.get("tmdb") or info.get("tmdb_id") or info.get("tmdb") or "")
+        if not re.fullmatch(r"[1-9]\d{0,9}", tmdb):
+            return {}
+        found = self.recent.finder.sheet(f"tmdb:{tmdb}", offered["type"]) or {}
+        return {key: value for key, value in found.items() if value and not known.get(key)}
 
     @staticmethod
     def _video(item, season, number, entry):

@@ -34,7 +34,7 @@ http://exemple.test/series/moi/secret/21.mkv
 
 class FakeNet:
     def __init__(self, text=M3U):
-        self.api, self.no_imdb, self.cinemeta = None, False, {}
+        self.api, self.no_imdb, self.cinemeta, self.primetime = None, False, {}, []
         self.text, self.fail, self.tmdb_fail, self.playlist_calls = text, False, False, 0
 
     def __call__(self, req, timeout=None):
@@ -62,6 +62,8 @@ class FakeNet:
         if self.tmdb_fail:
             raise urllib.error.URLError("TMDB injoignable")
         query = urllib.parse.parse_qs(parts.query).get("query", [""])[0]
+        if parts.path == "/3/search/movie" and query == "Primetime":
+            return io.BytesIO(json.dumps({"results": self.primetime}).encode())
         if parts.path == "/3/search/movie":
             found = [{"id": 1, "title": "Dune", "release_date": "2021-09-15"},
                      {"id": 2, "title": "Dune : Deuxième partie", "release_date": "2024-02-27",
@@ -76,7 +78,8 @@ class FakeNet:
             return io.BytesIO(json.dumps(details[parts.path]).encode())
         if parts.path.count("/") == 3:
             raise urllib.error.HTTPError(req.full_url, 404, "absent", {}, None)
-        ids = {"/3/tv/9/external_ids": "tt99999", "/3/movie/2/external_ids": "tt15239678", "/3/tv/3/external_ids": "tt14452776"}
+        ids = {"/3/tv/9/external_ids": "tt99999", "/3/movie/2/external_ids": "tt15239678",
+               "/3/movie/50/external_ids": "tt5050505", "/3/movie/51/external_ids": "tt34206385", "/3/tv/3/external_ids": "tt14452776"}
         return io.BytesIO(json.dumps({"imdb_id": None if self.no_imdb else ids.get(parts.path)}).encode())
 
 
@@ -237,6 +240,32 @@ class RecentTests(unittest.TestCase):
         self.assertTrue(recent.refresh())
         self.assertEqual([i["title"] for i in recent.items("movie")], ["Dune : Deuxième partie"])
         self.assertEqual([i["imdb"] for i in recent.items("series")], ["tt99999"])
+
+    def primetime(self, **sheet):
+        """Fournisseur qui n'écrit pas l'année dans le nom, seulement dans la fiche détaillée."""
+        self.use_api()
+        self.sheets = []
+        self.net.api["get_vod_streams"] = [{"name": "Primetime FHD", "added": "9", "stream_id": 7}]
+        self.net.api["get_vod_info"] = lambda ref: self.sheets.append(ref) or {"info": sheet}
+        recent = self.make()
+        self.assertTrue(recent.refresh())
+        return recent.items("movie")
+
+    def test_year_of_the_provider_sheet_settles_homonyms(self):
+        self.net.primetime = [{"id": 50, "title": "Primetime", "release_date": "2010-01-01"},
+                              {"id": 51, "title": "Primetime", "release_date": "2026-09-01"}]
+        items = self.primetime(releasedate="2026-09-12")
+        self.assertEqual([i["imdb"] for i in items], ["tt34206385"])
+        self.assertEqual(self.sheets, ["7"], "une seule lecture de la fiche par titre")
+
+    def test_year_of_the_provider_sheet_opens_the_stremio_catalogue(self):
+        self.net.cinemeta = {"movie": [{"id": "tt34206385", "name": "Primetime", "releaseInfo": "2026"}]}
+        items = self.primetime(releasedate="2026-09-12")
+        self.assertEqual([i["imdb"] for i in items], ["tt34206385"])
+
+    def test_title_stays_searchable_when_the_provider_knows_nothing_more(self):
+        self.net.primetime = [{"id": 51, "title": "Primetime", "release_date": "2026-09-01"}]
+        self.assertEqual([i["imdb"] for i in self.primetime()], ["tt34206385"])
 
     def test_a_title_without_imdb_identifier_is_asked_again_later(self):
         # Série toute récente : connue de TMDB, identifiant IMDb ajouté quelques jours plus tard.

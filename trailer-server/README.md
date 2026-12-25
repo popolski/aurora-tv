@@ -61,6 +61,8 @@ Avec la même clé TMDB, le service fournit aussi à Aurora :
 - `GET /tmdb/collection/<fiche>.json` : saga d'un film selon TMDB, quand Wikidata n'en connaît pas ;
 - `GET /tmdb/credits/<fiche>.json?type=movie|series` : réalisation et distribution, avec le
   personnage et l'adresse de la photo (15 personnes au plus) ;
+- `GET /tmdb/sheet/<fiche>.json?type=movie|series` : résumé, logo et image de fond (français, puis
+  anglais), pour les titres que les addons décrivent mal ;
 - `GET /tmdb/available.json?region=FR&days=60` : films sortis en vidéo (numérique ou physique)
   dans le pays depuis 30, 60 ou 90 jours, les plus populaires d'abord (plus utilisé
   par Aurora depuis le build 109 ; gardé 6 heures).

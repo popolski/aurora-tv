@@ -16,6 +16,7 @@ class FakeTMDB:
     def __init__(self):
         self.requests = []
         self.discover_queries = []
+        self.sheets = {}   # réponses propres à un test
 
     def __call__(self, req, timeout=None):
         path = urllib.parse.urlsplit(req.full_url).path
@@ -63,6 +64,8 @@ class FakeTMDB:
                 {"id": 999, "title": "Sans IMDb", "release_date": "2026-09-01"},
             ]}
             return io.BytesIO(json.dumps(body).encode())
+        if path in self.sheets:
+            return io.BytesIO(json.dumps(self.sheets[path]).encode())
         body = routes.get(path)
         if body is None:
             raise localize.urllib.error.HTTPError(req.full_url, 404, "absent", {}, None)
@@ -79,6 +82,40 @@ class DiscoveryTests(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def logos(self, *files):
+        return {"logos": [{"iso_639_1": lang, "file_path": path} for lang, path in files]}
+
+    def test_sheet_prefers_french_then_english(self):
+        self.fake.sheets["/3/movie/603"] = {
+            "id": 603, "overview": "Un pirate découvre la vérité.", "backdrop_path": "/b.jpg",
+            "images": self.logos(("en", "/en.png"), (None, "/nu.png"), ("fr", "/fr.svg"), ("fr", "/fr.png"))}
+        self.assertEqual(self.finder.sheet("tt0133093", "movie"), {
+            "description": "Un pirate découvre la vérité.", "logo": "https://image.tmdb.org/t/p/original/fr.png",
+            "background": "https://image.tmdb.org/t/p/w1280/b.jpg"})
+        self.assertEqual(sum(p == "/3/movie/603" for p in self.fake.requests), 1)
+
+        self.fake.sheets["/3/movie/604"] = {
+            "id": 604, "overview": "", "images": self.logos((None, "/nu.png"), ("en", "/en.png")),
+            "translations": {"translations": [
+                {"iso_639_1": "es", "data": {"overview": "Neo vuelve."}},
+                {"iso_639_1": "en", "data": {"overview": "Neo is back."}}]}}
+        self.assertEqual(self.finder.sheet("tmdb:604", "movie"), {
+            "description": "Neo is back.", "logo": "https://image.tmdb.org/t/p/original/en.png", "background": None})
+
+    def test_sheet_ignores_doubtful_answers(self):
+        self.fake.sheets["/3/movie/604"] = {"id": 604, "overview": None, "backdrop_path": "/../x.jpg",
+                                            "images": self.logos(("fr", "/../evil.png"), ("en", "/seul.svg")),
+                                            "translations": {"translations": [None, {"iso_639_1": "fr", "data": None}]}}
+        self.assertEqual(self.finder.sheet("tmdb:604", "movie"), {"description": None, "logo": None, "background": None})
+        self.fake.sheets["/3/movie/605"] = {"id": 605, "images": [], "translations": "?"}
+        self.assertEqual(self.finder.sheet("tmdb:605", "movie"), {"description": None, "logo": None, "background": None})
+        self.assertIsNone(self.finder.sheet("../etc", "movie"))
+
+    def test_sheet_of_an_unknown_title_is_empty_and_an_outage_is_not_kept_long(self):
+        self.fake.sheets["/3/find/tt0000009"] = {"movie_results": [], "tv_results": []}
+        self.assertEqual(self.finder.sheet("tt0000009", "movie"), {"description": None, "logo": None, "background": None})
+        self.assertIsNone(self.finder.sheet("tmdb:777", "movie"))  # erreur HTTP
 
     def test_recommendations_keep_only_titles_with_imdb(self):
         items = self.finder.recommendations("tt0133093", "movie")

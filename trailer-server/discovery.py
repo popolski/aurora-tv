@@ -3,6 +3,7 @@
 - recommandations : titres proches d'une fiche (« Parce que vous avez regardé… ») ;
 - collection : saga d'un film selon TMDB, en complément de Wikidata ;
 - distribution : réalisation et acteurs d'une fiche, avec leur photo ;
+- fiche : résumé, logo et image de fond, pour les titres que les addons décrivent mal ;
 - disponibles : films sortis récemment en vidéo (numérique ou physique) dans un pays.
 
 Aurora n'ouvre que des fiches à identifiant IMDb (Cinemeta) : chaque titre TMDB est
@@ -187,6 +188,51 @@ class Discovery:
                     + [person(p, "cast", character(p)) for p in cast[:limit]])
 
         return self._cached(f"credits:{kind}:{item_id}", compute)
+
+    def sheet(self, item_id, kind):
+        """{description, logo, background} d'une fiche, en français puis en anglais ; valeurs None si
+        TMDB ne les a pas. None si TMDB ne répond pas."""
+        if not self.enabled or not localize.ITEM_RE.match(item_id or ""):
+            return None
+
+        def rank(entry, languages):
+            language = entry.get("iso_639_1") or ""
+            return languages.index(language) if language in languages else None
+
+        def first(entries, languages, value):
+            """Première valeur utilisable, dans l'ordre des langues puis dans celui de TMDB."""
+            entries = [e for e in entries if isinstance(e, dict)] if isinstance(entries, list) else []
+            ranked = sorted((e for e in entries if rank(e, languages) is not None), key=lambda e: rank(e, languages))
+            return next((v for v in map(value, ranked) if v), None)
+
+        def listing(details, key, inner):
+            box = details.get(key)
+            return box.get(inner) if isinstance(box, dict) else None
+
+        def overview(translation):
+            data = translation.get("data")
+            text = data.get("overview") if isinstance(data, dict) else None
+            return text.strip() if isinstance(text, str) else None
+
+        def logo(entry):
+            path = entry.get("file_path")
+            # Les logos SVG ne s'affichent pas sur l'Apple TV.
+            return image(path, "original") if isinstance(path, str) and path.lower().endswith(".png") else None
+
+        def compute():
+            target = self.loc._tmdb_target(item_id, kind)
+            if not target:
+                return {"description": None, "logo": None, "background": None}
+            media, tmdb_id = target
+            details = self.loc._get(f"/{media}/{tmdb_id}", {
+                "language": "fr-FR", "append_to_response": "images,translations", "include_image_language": "fr,en,null"})
+            text = details.get("overview")
+            text = text.strip() if isinstance(text, str) else ""
+            return {"description": text or first(listing(details, "translations", "translations"), ["fr", "en"], overview),
+                    "logo": first(listing(details, "images", "logos"), ["fr", "en", ""], logo),
+                    "background": image(details.get("backdrop_path"), "w1280")}
+
+        return self._cached(f"sheet:{kind}:{item_id}", compute)
 
     def collection(self, item_id):
         if not self.enabled or not localize.ITEM_RE.match(item_id or ""):
