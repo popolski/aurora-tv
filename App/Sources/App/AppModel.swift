@@ -60,6 +60,7 @@ final class AppModel {
     @ObservationIgnored let sagas: SagaClient
     /// Recommandations et collections TMDB, servies par le NAS (clé TMDB du NAS).
     @ObservationIgnored let discovery: DiscoveryClient
+    @ObservationIgnored let availability: AvailabilityChecker
     /// Client HTTP des services publics (Wikidata…), pour les requêtes ponctuelles.
     @ObservationIgnored let webHTTP: any HTTPClient
     @ObservationIgnored let defaults: any KeyValueStore
@@ -124,7 +125,7 @@ final class AppModel {
 
     init(addonClient: AddonClient, registry: AddonRegistry, library: LibraryStore, account: AccountService,
          skipTimes: SkipTimesClient, reviews: ReviewScoresClient, filmography: FilmographyClient, titles: TitleLocalizer?,
-         defaults: any KeyValueStore, isUITest: Bool, wikidataHTTP: any HTTPClient) {
+         defaults: any KeyValueStore, cache: any KeyValueStore, isUITest: Bool, wikidataHTTP: any HTTPClient) {
         self.skipTimes = skipTimes
         self.reviews = reviews
         self.filmography = filmography
@@ -135,6 +136,7 @@ final class AppModel {
         var aggregator = AddonAggregator(client: addonClient)
         aggregator.titles = titles
         self.aggregator = aggregator
+        self.availability = AvailabilityChecker(aggregator: aggregator, store: cache)
         self.registry = registry
         self.library = library
         self.account = account
@@ -170,7 +172,7 @@ final class AppModel {
                         skipTimes: SkipTimesClient(http: http), reviews: ReviewScoresClient(http: http),
                         filmography: FilmographyClient(http: http),
                         titles: isUITest ? nil : TitleLocalizer(http: http),
-                        defaults: defaults, isUITest: isUITest, wikidataHTTP: http)
+                        defaults: defaults, cache: fileCache, isUITest: isUITest, wikidataHTTP: http)
     }
 
     // MARK: Cycle de vie

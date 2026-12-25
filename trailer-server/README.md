@@ -60,8 +60,8 @@ Avec la même clé TMDB, le service fournit aussi à Aurora :
   vous avez regardé… ») ;
 - `GET /tmdb/collection/<fiche>.json` : saga d'un film selon TMDB, quand Wikidata n'en connaît pas ;
 - `GET /tmdb/available.json?region=FR&days=60` : films sortis en vidéo (numérique ou physique)
-  dans le pays depuis 30, 60 ou 90 jours, les plus populaires d'abord (onglet Films ›
-  Disponibles ; gardé 6 heures).
+  dans le pays depuis 30, 60 ou 90 jours, les plus populaires d'abord (plus utilisé
+  par Aurora depuis le build 109 ; gardé 6 heures).
 
 Chaque titre TMDB est converti en identifiant IMDb (`/external_ids`, correspondance gardée) ;
 réponses gardées 3 jours dans `/cache/discovery.json`. Sans clé : erreur 503, Aurora n'affiche
@@ -74,7 +74,7 @@ sur TMDB (même clé que ci-dessus). Si l'adresse est de type Xtream
 (`get.php?username=…&password=…`), il demande au même serveur ses catégories « Ajoutés
 dernièrement », sinon les dates d'ajout de tout le catalogue, comme les apps de lecture. Pour une
 autre liste, il lit le fichier M3U et garde les catégories « Ajoutés dernièrement ». `GET /playlist/recent.json?type=movie|series` donne ces titres à Aurora, au plus
-60 par type. Seuls les **titres** sont utilisés : les liens de la liste ne sont ni gardés ni
+200 par type. Seuls les **titres** sont utilisés : les liens de la liste ne sont ni gardés ni
 transmis, la lecture passe par vos addons. Un titre que TMDB ne reconnaît pas est ignoré.
 
 L'adresse contient vos identifiants : elle va dans `.env`, jamais dans le dépôt ni dans
@@ -90,6 +90,12 @@ jamais d'adresse) :
 
 ```bash
 sudo docker exec aurora-trailers python /app/playlist.py
+```
+
+La même commande suivie de quelques mots dit ce que devient un titre (rang, réponse de TMDB) :
+
+```bash
+sudo docker exec aurora-trailers python /app/playlist.py cameras cachees
 ```
 
 Si votre catégorie porte un autre nom, l'indiquer dans `.env` :

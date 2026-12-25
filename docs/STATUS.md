@@ -31,12 +31,13 @@ Dernière mise à jour : 4 novembre 2026, build 52.
 | Source de secours automatique (deux essais au plus) | ✅ | ✅ (build 106) | ✅ choix de la source | ⏳ |
 | Liens hors cache classés après les liens prêts | ✅ | ✅ (build 106) | ✅ | ⏳ |
 | « Ajoutés dernièrement » (serveur Xtream ou liste M3U, par le NAS) | ✅ | ✅ (build 107) | ✅ serveur, liste, TMDB et pannes simulés | ✅ (build 107, 60 films et 60 séries reconnus) |
+| « Ajoutés dernièrement » limité à ce que les addons proposent ; titres approchants reconnus | ✅ | ⏳ | ✅ addons, serveur et TMDB simulés | ⏳ |
 | Affiches : second essai sans le cache disque, affiche de secours (metahub), échecs dans les journaux | ✅ | ✅ (build 108) | ✅ essais et choix du secours | ✅ (build 108) ; service d'affiches en panne non identifié |
 | Filmographie depuis « Avec » / « Réalisation » (Wikidata) | ✅ | ⏳ | ✅ réponses simulées | ⏳ |
 | Minuteur de mise en veille, « Êtes-vous toujours là ? » | ✅ | ⏳ | ✅ logique (minuteur, compteur, réglage) | ⏳ |
 | Synchronisation des sous-titres par réplique entendue | ✅ | ⏳ | ✅ calcul du décalage et choix des répliques | ⏳ |
 | Pistes mémorisées par série | ✅ | ⏳ | ✅ mémoire et sélection | ⏳ |
-| Découverte : « Parce que vous avez regardé… », collections TMDB, recherche de personnes, Films › Disponibles (sorties vidéo) | ✅ | ⏳ | ✅ réponses simulées (Swift et Python) | ⏳ |
+| Découverte : « Parce que vous avez regardé… », collections TMDB, recherche de personnes | ✅ | ⏳ | ✅ réponses simulées (Swift et Python) | ⏳ |
 | Mises à jour suivies par atvloadly (Releases GitHub) | ✅ | ⏳ | — | ⏳ |
 | Sagas sur la fiche, « Au hasard » dans Ma liste | ✅ | ⏳ | ✅ réponses Wikidata simulées, tirage | ⏳ |
 | Top Shelf au choix (sorties, en cours, Ma liste) | ✅ | ⏳ | ✅ entrées et configuration | ⏳ |

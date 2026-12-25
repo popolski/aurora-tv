@@ -1,10 +1,10 @@
 import SwiftUI
 import LanterneCore
 
-/// Les façons d'explorer Films et Séries : catalogues Cinemeta, « Disponibles » pour les films
-/// (sorties vidéo récentes, TMDB) et « Ajoutés dernièrement » (liste M3U), par le service du NAS.
+/// Les façons d'explorer Films et Séries : catalogues Cinemeta, et « Ajoutés dernièrement »
+/// (liste M3U lue par le service du NAS, réduite à ce que les addons proposent vraiment).
 enum DiscoverKind: String, CaseIterable, Identifiable {
-    case popular = "top", new = "year", featured = "imdbRating", available = "available"
+    case popular = "top", new = "year", featured = "imdbRating"
     case recent = "aurora.recent"
 
     var id: String { rawValue }
@@ -14,14 +14,13 @@ enum DiscoverKind: String, CaseIterable, Identifiable {
         case .popular: "Populaires"
         case .new: "Nouveautés"
         case .featured: "À la une"
-        case .available: "Disponibles"
         case .recent: "Ajoutés dernièrement"
         }
     }
 }
 
 /// Exploration d'un type (Films ou Séries) : Populaires (filtre par genre),
-/// Nouveautés (filtre par année), À la une, Disponibles (films). Fond immersif : l'image
+/// Nouveautés (filtre par année), À la une, Ajoutés dernièrement. Fond immersif : l'image
 /// du titre qui a le focus remplit l'écran, son résumé au-dessus d'une grille de 6 colonnes.
 /// Les autres catalogues (Trakt, etc.) restent sur l'accueil.
 struct DiscoverView: View {
@@ -37,12 +36,9 @@ struct DiscoverView: View {
     @State private var focused: MetaItem?
     @State private var featured: MetaItem?
     @State private var details: [String: MetaItem] = [:]
-    /// « Disponibles » : période (jours) et résultat (`nil` = chargement ou NAS indisponible).
-    @State private var availableDays = 60
-    @State private var available: [DiscoveryItem]?
-    @State private var availableFailed = false
     /// « Ajoutés dernièrement » : `nil` tant que le NAS n'a pas répondu qu'il a une liste.
     @State private var recent: [DiscoveryItem]?
+    @State private var recentTitles = AvailableTitlesModel()
 
     private var type: String { fixedType ?? ContentType.movie }
 
@@ -56,20 +52,14 @@ struct DiscoverView: View {
         return refs.first { $0.addon.manifest.id == "com.linvo.cinemeta" } ?? refs.first
     }
 
-    /// « Disponibles » : films seulement, avec le service du NAS (clé TMDB).
-    private var availableEnabled: Bool { type == ContentType.movie && app.settings.trailers.server != nil }
-
     private var kinds: [DiscoverKind] {
         DiscoverKind.allCases.filter {
             switch $0 {
-            case .available: availableEnabled
             case .recent: recent != nil
             default: catalog(for: $0) != nil
             }
         }
     }
-    /// Cinq choix (Films avec une liste M3U) : boutons et menus resserrés pour tenir sur une ligne.
-    private var tightHeader: Bool { kinds.count > 4 }
     private var current: CatalogRef? { catalog(for: kind) }
 
     /// Options du menu déroulant : genres (Populaires) ou années, de la plus récente (Nouveautés).
@@ -94,8 +84,7 @@ struct DiscoverView: View {
     /// Titre à mettre en avant : celui qui a le focus, sinon le premier de la liste.
     private var candidate: MetaItem? {
         if let focused { return focused }
-        if kind == .available { return available.flatMap { app.visibleTitles($0.map(\.meta)).first } }
-        if kind == .recent { return recent.flatMap { app.visibleTitles($0.map(\.meta)).first } }
+        if kind == .recent { return app.visibleTitles(recentTitles.titles).first }
         return row.flatMap { app.visibleTitles($0.items).first }
     }
 
@@ -113,9 +102,7 @@ struct DiscoverView: View {
                     .padding(.top, 20)
                 ScrollView(.vertical) {
                     Group {
-                        if kind == .available {
-                            availableGrid
-                        } else if kind == .recent {
+                        if kind == .recent {
                             recentGrid
                         } else if let row {
                             CatalogGrid(row: row, columnCount: 6) { meta in focused = meta }
@@ -156,15 +143,6 @@ struct DiscoverView: View {
             if !kinds.contains(kind), let first = kinds.first { kind = first }
             rebuild()
         }
-        .task(id: kind == .available ? availableDays : -1) {
-            guard kind == .available, let server = app.settings.trailers.server else { return }
-            available = nil
-            availableFailed = false
-            let items = await app.discovery.available(server: server, days: availableDays)
-            guard !Task.isCancelled else { return }
-            available = items
-            availableFailed = items == nil
-        }
         .task(id: app.settings.trailers.server) {
             guard let server = app.settings.trailers.server else { recent = nil; return }
             let answer = await app.discovery.recent(server: server, type: type)
@@ -175,11 +153,18 @@ struct DiscoverView: View {
             case .unreachable: break // la liste déjà affichée reste
             }
             if kind == .recent, recent == nil { kind = .popular }
+            checkRecent()
         }
-        .onChange(of: kind) { _, _ in filter = nil; focused = nil; rebuild() }
+        .onChange(of: kind) { _, _ in filter = nil; focused = nil; rebuild(); checkRecent() }
         .onChange(of: filter) { _, _ in focused = nil; row?.reload(genre: effectiveFilter) }
-        .onChange(of: availableDays) { _, _ in focused = nil }
-        .onChange(of: app.addons) { _, _ in rebuild() }
+        .onChange(of: app.addons) { _, _ in rebuild(); checkRecent() }
+        .onChange(of: app.isBootstrapped) { _, _ in checkRecent() }
+    }
+
+    /// Vérifie les titres auprès des addons, seulement quand la catégorie est affichée.
+    private func checkRecent() {
+        guard kind == .recent, let recent, app.isBootstrapped else { return }
+        recentTitles.start(recent.map(\.meta), app: app)
     }
 
     private func rebuild() {
@@ -199,7 +184,6 @@ struct DiscoverView: View {
                 .font(.screenTitle)
                 .shadow(color: .black.opacity(0.35), radius: 10)
             if kinds.count > 1 { segments }
-            if kind == .available { periodMenu }
             if !filterOptions.isEmpty { filterMenu }
             Spacer(minLength: 0)
         }
@@ -212,7 +196,7 @@ struct DiscoverView: View {
         HStack(spacing: 6) {
             ForEach(kinds) { k in
                 Button { kind = k } label: { Text(k.label) }
-                    .buttonStyle(SegmentButtonStyle(selected: k == kind, compact: tightHeader))
+                    .buttonStyle(SegmentButtonStyle(selected: k == kind))
                     .accessibilityAddTraits(k == kind ? .isSelected : [])
             }
         }
@@ -224,75 +208,46 @@ struct DiscoverView: View {
         )
     }
 
-    /// « Disponibles » : sorties vidéo des 30, 60 ou 90 derniers jours.
-    private var periodMenu: some View {
-        Menu {
-            ForEach(DiscoveryClient.availablePeriods, id: \.self) { days in
-                Button {
-                    availableDays = days
-                } label: {
-                    if days == availableDays {
-                        Label("\(days) derniers jours", systemImage: "checkmark")
-                    } else {
-                        Text("\(days) derniers jours")
+    /// « Ajoutés dernièrement » : titres de la liste M3U que les addons proposent, dans l'ordre
+    /// de la liste, affichés à mesure que les addons répondent.
+    @ViewBuilder private var recentGrid: some View {
+        let titles = app.visibleTitles(recentTitles.titles)
+        VStack(alignment: .leading, spacing: 40) {
+            if !titles.isEmpty {
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(Theme.Poster.width), spacing: 48), count: 6),
+                          alignment: .leading, spacing: 60) {
+                    ForEach(titles) { meta in
+                        MetaPosterLink(meta: meta, onFocus: { focused = $0 })
+                            .onAppear {
+                                if titles.suffix(12).contains(where: { $0.id == meta.id }) { recentTitles.loadMore(app: app) }
+                            }
                     }
                 }
             }
-        } label: {
-            HStack(spacing: 14) {
-                Text(tightHeader ? "\(availableDays) derniers jours" : "Sortis depuis \(availableDays) jours")
-                Image(systemName: "chevron.down").font(.system(size: 20, weight: .bold))
-            }
-        }
-        .buttonStyle(PillButtonStyle())
-    }
-
-    /// Grille « Disponibles » (même présentation que les catalogues).
-    @ViewBuilder private var availableGrid: some View {
-        let columns = Array(repeating: GridItem(.fixed(Theme.Poster.width), spacing: 48), count: 6)
-        VStack(alignment: .leading, spacing: 20) {
-            if availableFailed {
-                MessageView(systemImage: "wifi.exclamationmark", title: "Sorties vidéo indisponibles",
-                            message: "Le service du NAS ne répond pas, ou n'a pas de clé TMDB (fichier .env, voir trailer-server/README.md).")
-            } else if let available {
-                let movies = app.visibleTitles(available.map(\.meta))
-                if movies.isEmpty {
-                    MessageView(systemImage: "tray", title: "Aucune sortie vidéo sur cette période")
+            if recentTitles.isChecking {
+                HStack(spacing: 16) {
+                    ProgressView()
+                    Text("Vérification auprès de vos addons… \(recentTitles.checked) sur \(recentTitles.total)")
+                        .font(.meta).foregroundStyle(Theme.textSecondary)
+                }
+                .frame(maxWidth: .infinity)
+            } else if titles.isEmpty {
+                if recentTitles.total == 0 {
+                    MessageView(systemImage: "tray", title: "Aucun ajout à afficher",
+                                message: "Le NAS n'a pas encore lu votre liste (quelques minutes après son démarrage), ou n'y a pas trouvé d'ajouts récents.")
+                } else if recentTitles.unanswered > 0 {
+                    MessageView(systemImage: "wifi.exclamationmark", title: "Vos addons ne répondent pas",
+                                message: "Impossible de vérifier ce qui est disponible.", actionTitle: "Réessayer") {
+                        recentTitles.retry(app: app)
+                    }
                 } else {
-                    titlesGrid(movies)
-                }
-            } else {
-                LazyVGrid(columns: columns, spacing: 60) {
-                    ForEach(0..<12, id: \.self) { _ in ShimmerBlock().frame(width: Theme.Poster.width, height: Theme.Poster.height) }
+                    MessageView(systemImage: "tray", title: "Rien de disponible pour l'instant",
+                                message: "Aucun des \(recentTitles.total) derniers ajouts n'est proposé par vos addons.")
                 }
             }
         }
         .padding(.horizontal, Theme.horizontalMargin)
         .focusGroup()
-    }
-
-    /// « Ajoutés dernièrement » : titres de la liste M3U, dans l'ordre de la liste.
-    @ViewBuilder private var recentGrid: some View {
-        let titles = app.visibleTitles((recent ?? []).map(\.meta))
-        Group {
-            if titles.isEmpty {
-                MessageView(systemImage: "tray", title: "Aucun ajout à afficher",
-                            message: "Le NAS n'a pas encore lu votre liste (quelques minutes après son démarrage), ou n'y a pas trouvé d'ajouts récents.")
-            } else {
-                titlesGrid(titles)
-            }
-        }
-        .padding(.horizontal, Theme.horizontalMargin)
-        .focusGroup()
-    }
-
-    private func titlesGrid(_ titles: [MetaItem]) -> some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(Theme.Poster.width), spacing: 48), count: 6),
-                  alignment: .leading, spacing: 60) {
-            ForEach(titles) { meta in
-                MetaPosterLink(meta: meta, onFocus: { focused = $0 })
-            }
-        }
     }
 
     private var filterMenu: some View {
@@ -315,7 +270,7 @@ struct DiscoverView: View {
             }
         } label: {
             HStack(spacing: 14) {
-                Text(tightHeader && !selected.isEmpty ? selectedLabel : "\(isYear ? "Année" : "Genre") : \(selectedLabel)")
+                Text("\(isYear ? "Année" : "Genre") : \(selectedLabel)")
                 Image(systemName: "chevron.down").font(.system(size: 20, weight: .bold))
             }
         }
@@ -327,23 +282,21 @@ struct DiscoverView: View {
 /// Élément du sélecteur segmenté : choix actif en blanc plein, focus agrandi.
 struct SegmentButtonStyle: ButtonStyle {
     let selected: Bool
-    var compact = false
 
     func makeBody(configuration: Configuration) -> some View {
-        SegmentBody(configuration: configuration, selected: selected, compact: compact)
+        SegmentBody(configuration: configuration, selected: selected)
     }
 
     private struct SegmentBody: View {
         let configuration: ButtonStyleConfiguration
         let selected: Bool
-        let compact: Bool
         @Environment(\.isFocused) private var isFocused
 
         var body: some View {
             configuration.label
                 .font(.manrope(26, .heavy))
                 .lineLimit(1)
-                .padding(.horizontal, compact ? 24 : 38)
+                .padding(.horizontal, 38)
                 .padding(.vertical, 18)
                 .foregroundStyle(selected || isFocused ? Theme.onFocus : Theme.textSecondary)
                 .background(Capsule().fill(isFocused ? Theme.focus : (selected ? Color.white.opacity(0.85) : Color.clear)))

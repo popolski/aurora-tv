@@ -43,7 +43,11 @@ class FakeNet:
             assert (query["username"], query["password"]) == (["moi"], ["secret"])
             if self.api is None:
                 raise urllib.error.HTTPError(req.full_url, 404, "secret", {}, None)
-            return io.BytesIO(json.dumps(self.api.get(query["action"][0], [])).encode())
+            action = query["action"][0]
+            answer = self.api.get(action, [])
+            if action in ("get_vod_info", "get_series_info"):
+                answer = answer(query.get("vod_id", query.get("series_id"))[0]) if answer else {}
+            return io.BytesIO(json.dumps(answer).encode())
         if parts.hostname == "exemple.test":
             self.playlist_calls += 1
             if self.fail:
@@ -60,7 +64,13 @@ class FakeNet:
         if parts.path == "/3/search/tv":
             return io.BytesIO(json.dumps({"results": [
                 {"id": 3, "name": "The Bear", "first_air_date": "2022-06-23"}]}).encode())
-        ids = {"/3/movie/2/external_ids": "tt15239678", "/3/tv/3/external_ids": "tt14452776"}
+        details = {"/3/movie/2": {"id": 2, "title": "Dune : Deuxième partie", "release_date": "2024-02-27"},
+                   "/3/tv/9": {"id": 9, "name": "François Damiens, les caméras cachées", "first_air_date": "2026-01-01"}}
+        if parts.path in details:
+            return io.BytesIO(json.dumps(details[parts.path]).encode())
+        if parts.path.count("/") == 3:
+            raise urllib.error.HTTPError(req.full_url, 404, "absent", {}, None)
+        ids = {"/3/tv/9/external_ids": "tt99999", "/3/movie/2/external_ids": "tt15239678", "/3/tv/3/external_ids": "tt14452776"}
         return io.BytesIO(json.dumps({"imdb_id": ids.get(parts.path)}).encode())
 
 
@@ -190,19 +200,61 @@ class RecentTests(unittest.TestCase):
             return opener(req, timeout)
         recent = self.make()
         recent.opener = spy
-        names, origin = recent._api_names("movie")
+        names, origin = recent._api_entries("movie")
         self.assertIn("Ajoutés dernièrement", origin)
         self.assertTrue(names and calls[-1].endswith("action=get_vod_streams&category_id=7"))
+
+    def test_close_titles_are_accepted_only_when_the_year_confirms(self):
+        def pick(title, year, *found):
+            results = [{"id": i, "title": t, "release_date": d} for i, (t, d) in enumerate(found, 1)]
+            return (playlist.RecentAdditions._pick(results, title, year) or {}).get("id")
+        self.assertEqual(pick("François Damiens Les caméras cachées", 2026,
+                              ("François Damiens : caméras cachées", "2026-03-01")), 1)
+        self.assertEqual(pick("Barcelone pour toujours", 2025, ("Barcelone, pour toujours !", "2025-01-01")), 1)
+        self.assertEqual(pick("Mission Impossible The Final Reckoning", 2025,
+                              ("Mission : Impossible – The Final Reckoning", "2025-05-21")), 1)
+        # Autre film de la même année, suite, ou année différente : refusés.
+        self.assertIsNone(pick("Vengeance", 2026, ("La Vengeance au triple galop", "2026-01-01")))
+        self.assertIsNone(pick("Dune", 2024, ("Dune : Deuxième partie", "2024-02-27")))
+        self.assertIsNone(pick("François Damiens Les caméras cachées", 2026,
+                               ("François Damiens : caméras cachées", "2019-03-01")))
+        self.assertIsNone(pick("Les caméras cachées", None, ("François Damiens : caméras cachées", "2019-03-01")))
+
+    def test_identifier_given_by_the_server_is_used(self):
+        self.use_api()
+        self.net.api["get_vod_streams"] = [{"name": "Nom fantaisiste", "added": "5", "tmdb": "2"},
+                                           {"name": "Autre nom", "added": "4", "tmdb": "404404"}]
+        # Inconnu sous ce nom, mais la fiche du serveur donne l'identifiant TMDB.
+        self.net.api["get_series"] = [{"name": "Caméra cachée Damiens", "last_modified": "9", "series_id": 77}]
+        self.net.api["get_series_info"] = lambda ref: {"info": {"tmdb_id": 9}} if ref == "77" else {}
+        recent = self.make()
+        self.assertTrue(recent.refresh())
+        self.assertEqual([i["title"] for i in recent.items("movie")], ["Dune : Deuxième partie"])
+        self.assertEqual([i["imdb"] for i in recent.items("series")], ["tt99999"])
+
+    def test_explain_says_what_becomes_of_a_title(self):
+        self.use_api()
+        text = self.make().explain("dune")
+        self.assertIn("Dune : Deuxième partie", text)
+        self.assertIn("tt15239678", text)
+        self.assertIn("inconnu", self.make().explain("introuvable"))
+        self.assertIn("aucun", self.make().explain("zzz").lower())
+        self.assertNotIn("secret", text)
+
+    def test_same_title_from_two_years_is_kept_twice(self):
+        got = playlist.RecentAdditions._candidates("movie", [{"name": "Dune 4K 2021"}, {"name": "Dune FHD 2021"},
+                                                              {"name": "Dune FHD 1984"}])
+        self.assertEqual([c["titles"][0] for c in got], [("Dune", 2021), ("Dune", 1984)])
 
     def test_newest_first_even_when_the_answer_is_cut_in_pieces(self):
         entries = [{"name": f"Été {n}", "added": str(n), "plot": "}],[{\"é" * 9} for n in range(500)]
         raw = json.dumps(entries, ensure_ascii=False).encode()
         for size in (7, 4096):
             stream = io.BytesIO(raw)
-            got = playlist.newest_names(iter(lambda: stream.read(size), b""), "added", 3)
-            self.assertEqual(got, ["Été 499", "Été 498", "Été 497"])
-        self.assertEqual(playlist.newest_names([b'{"user_info":{"auth":0}}'], "added", 3), [])
-        self.assertEqual(playlist.newest_names([b""], "added", 3), [])
+            got = playlist.newest_entries(iter(lambda: stream.read(size), b""), "added", 3)
+            self.assertEqual([e["name"] for e in got], ["Été 499", "Été 498", "Été 497"])
+        self.assertEqual(playlist.newest_entries([b'{"user_info":{"auth":0}}'], "added", 3), [])
+        self.assertEqual(playlist.newest_entries([b""], "added", 3), [])
 
     def test_status_says_why_without_the_address(self):
         recent = self.make()

@@ -104,17 +104,15 @@ Astuce : appui long sur une carte de « Continuer à regarder » pour la retirer
 
 ![Films](screenshots/06-films.jpg)
 
-- Trois choix : **Populaires**, **Nouveautés**, **À la une** ; pour les films, un quatrième,
-  **Disponibles**, si le service du NAS est configuré.
+- Trois choix : **Populaires**, **Nouveautés**, **À la une** ; un quatrième, **Ajoutés
+  dernièrement**, si votre liste M3U est configurée sur le NAS.
 - **Populaires** : menu déroulant « Genre ». **Nouveautés** : menu déroulant « Année ».
-- **Disponibles** : les films **sortis en vidéo en France** (numérique ou Blu-ray/DVD) pendant
-  les 30, 60 ou 90 derniers jours (menu déroulant), les plus populaires d'abord ; contrairement
-  aux Nouveautés, pas de films seulement au cinéma. Source : TMDB, par le service du NAS (clé
-  TMDB requise).
-- **Ajoutés dernièrement** (films et séries) : les titres de cette catégorie dans votre liste M3U,
-  relue toutes les 6 heures par le service du NAS. Le choix n'apparaît que si l'adresse de la
-  liste est configurée sur le NAS (voir `trailer-server/README.md`). La lecture passe par vos
-  addons, pas par la liste.
+- **Ajoutés dernièrement** : les derniers ajouts de votre liste M3U (au plus 200 films et 200
+  séries, relus toutes les 6 heures par le service du NAS), **réduits à ceux que vos addons
+  proposent vraiment** : au moins une source prête à lire, ni hors cache, ni CAM si vous les
+  masquez. Pour une série, l'épisode le plus récent est vérifié, puis le premier. La première
+  ouverture prend du temps, le temps d'interroger les addons ; les réponses sont gardées un jour.
+  La lecture passe par vos addons, pas par la liste. Configuration : `trailer-server/README.md`.
 - **Fond immersif** : l'image du titre sélectionné remplit l'écran (fondu enchaîné), avec au-dessus
   de la grille son logo, ses informations (année, genres, durée, note IMDb) et son résumé.
   Grille de 6 affiches par ligne ; tant que rien n'est sélectionné, le premier titre est mis en avant.

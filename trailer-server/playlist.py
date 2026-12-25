@@ -9,14 +9,17 @@ contient les identifiants de l'utilisateur, ni les liens de lecture. L'adresse n
 écrite sur le disque ni dans les journaux.
 
 Vérification sur le NAS : sudo docker exec aurora-trailers python /app/playlist.py
+Ce que devient un titre : la même commande suivie de quelques mots du titre.
 """
 import codecs
 import collections
+import difflib
 import heapq
 import http.client
 import json
 import os
 import re
+import sys
 import threading
 import time
 import unicodedata
@@ -31,9 +34,9 @@ REFRESH = 6 * 3600
 RETRY = 30 * 60
 FOUND_TTL = 30 * 86400
 UNKNOWN_TTL = 3 * 86400            # titre inconnu de TMDB : nouvel essai après 3 jours
-MAX_TITLES = 60                    # par type, après regroupement des versions
-MAX_CANDIDATES = 150               # titres cherchés : une partie est inconnue de TMDB
-MAX_NAMES = 1500                   # noms récents demandés au serveur : beaucoup de versions d'un même titre
+MAX_TITLES = 200                   # par type, après regroupement des versions
+MAX_CANDIDATES = 400               # titres cherchés : une partie est inconnue de TMDB
+MAX_NAMES = 4000                   # noms récents demandés au serveur : beaucoup de versions d'un même titre
 MAX_BYTES = 800 * 1024 * 1024
 MAX_SECONDS = 15 * 60
 
@@ -115,8 +118,8 @@ def parse_entries(lines):
             name = group = None
 
 
-def newest_names(chunks, date_key, limit):
-    """Noms des entrées les plus récentes d'un tableau JSON lu par morceaux : la réponse peut
+def newest_entries(chunks, date_key, limit):
+    """Entrées {name, ref, tmdb, year, date}, les plus récentes d'abord, d'un tableau JSON lu par morceaux : la réponse peut
     peser des dizaines de Mo, on ne garde en mémoire que `limit` entrées."""
     decoder, utf8 = json.JSONDecoder(), codecs.getincrementaldecoder("utf-8")("replace")
     newest, buffer, started, order = [], "", False, 0
@@ -146,13 +149,17 @@ def newest_names(chunks, date_key, limit):
                     date = int(entry.get(date_key) or 0)
                 except (TypeError, ValueError):
                     date = 0
-                heapq.heappush(newest, (date, order, name))
+                heapq.heappush(newest, (date, order, {
+                    "name": name, "date": date, "ref": entry.get("series_id") or entry.get("stream_id"),
+                    "tmdb": entry.get("tmdb") or entry.get("tmdb_id"),
+                    "year": discovery.year_of(str(entry.get("year") or entry.get("releaseDate")
+                                                  or entry.get("release_date") or ""))}))
                 if len(newest) > limit:
                     heapq.heappop(newest)
         buffer = buffer[position:]
         if len(buffer) > 4 * 1024 * 1024:
             raise ValueError("réponse illisible")
-    return [name for _, _, name in sorted(newest, reverse=True)]
+    return [entry for _, _, entry in sorted(newest, key=lambda e: e[:2], reverse=True)]
 
 
 class RecentAdditions:
@@ -196,20 +203,19 @@ class RecentAdditions:
     def _lines(self):
         return self._read(self.url, by_line=True)
 
-    def _api_url(self, action, category=None):
+    def _api_url(self, action, **extra):
         """Adresse player_api.php du même serveur, ou None si la liste n'est pas de type Xtream."""
         parts = urllib.parse.urlsplit(self.url)
         query = urllib.parse.parse_qs(parts.query)
         if parts.scheme not in ("http", "https") or not query.get("username") or not query.get("password"):
             return None
         wanted = {"username": query["username"][0], "password": query["password"][0], "action": action}
-        if category is not None:
-            wanted["category_id"] = category
+        wanted.update(extra)
         path = parts.path.rsplit("/", 1)[0] + "/player_api.php"
         return urllib.parse.urlunsplit((parts.scheme, parts.netloc, path, urllib.parse.urlencode(wanted), ""))
 
-    def _api_names(self, kind):
-        """(noms, origine) d'après le serveur Xtream : catégories « ajoutés dernièrement » si elles
+    def _api_entries(self, kind, limit=MAX_NAMES):
+        """(entrées, origine) d'après le serveur Xtream : catégories « ajoutés dernièrement » si elles
         existent, sinon dates d'ajout de tout le catalogue. Lève une erreur si l'API ne répond pas."""
         prefix, listing, date = (("get_series_categories", "get_series", "last_modified") if kind == "series"
                                  else ("get_vod_categories", "get_vod_streams", "added"))
@@ -223,23 +229,28 @@ class RecentAdditions:
                   and is_recent_group(str(c.get("category_name") or ""), self.groups)] if isinstance(data, list) else []
         names = []
         for group in groups[:6]:
-            names += newest_names(self._read(self._api_url(listing, str(group["category_id"])), by_line=False),
-                                  date, MAX_NAMES)
+            names += newest_entries(self._read(self._api_url(listing, category_id=str(group["category_id"])),
+                                               by_line=False), date, limit)
         if names:
             return names, "catégorie " + ", ".join(str(g["category_name"]) for g in groups[:6])
-        return newest_names(self._read(self._api_url(listing), by_line=False), date, MAX_NAMES), "dates d'ajout du serveur"
+        return newest_entries(self._read(self._api_url(listing), by_line=False), date, limit), \
+            "dates d'ajout du serveur"
 
     @staticmethod
-    def _candidates(kind, names):
-        """Titres possibles de chaque nom, sans doublon (4K, VOSTFR, épisodes…)."""
+    def _candidates(kind, entries, limit=MAX_CANDIDATES):
+        """Titres à chercher {titles, tmdb, ref}, sans doublon (4K, VOSTFR, épisodes…)."""
         out, seen = [], set()
-        for name in names:
-            titles = clean_title(name, series=kind == "series")
-            key = normalize(titles[0][0]) if titles else ""
-            if titles and key not in seen:
+        for entry in entries:
+            titles = clean_title(entry["name"], series=kind == "series")
+            if not titles:
+                continue
+            if len(titles) == 1 and titles[0][1] is None and entry.get("year"):
+                titles = [(titles[0][0], entry["year"])]
+            key = (normalize(titles[0][0]), titles[0][1])
+            if key[0] and key not in seen:
                 seen.add(key)
-                out.append(titles)
-                if len(out) >= MAX_CANDIDATES:
+                out.append({"titles": titles, "tmdb": entry.get("tmdb"), "ref": entry.get("ref")})
+                if len(out) >= limit:
                     break
         return out
 
@@ -248,7 +259,7 @@ class RecentAdditions:
         out = {"movie": [], "series": []}
         for kind in out:
             try:
-                out[kind] = self._candidates(kind, self._api_names(kind)[0])
+                out[kind] = self._candidates(kind, self._api_entries(kind)[0])
             except (OSError, ValueError, http.client.HTTPException) as e:
                 self.log(f"liste de lecture : API du serveur sans réponse utilisable ({type(e).__name__})")
         missing = [kind for kind in out if not out[kind]]
@@ -257,7 +268,7 @@ class RecentAdditions:
             try:
                 for group, name, kind in parse_entries(self._lines()):
                     if kind in names and len(names[kind]) < MAX_NAMES and is_recent_group(group, self.groups):
-                        names[kind].append(name)
+                        names[kind].append({"name": name})
             except (OSError, ValueError, http.client.HTTPException):
                 if len(missing) == len(out):
                     raise
@@ -265,51 +276,95 @@ class RecentAdditions:
                 out[kind] = self._candidates(kind, names[kind])
         return out
 
-    def _search(self, kind, titles):
-        """Fiche TMDB d'un titre, ou None si TMDB ne le connaît pas ; lève une erreur en cas de panne."""
+    def _item(self, kind, found):
+        """Titre pour Aurora d'après une fiche TMDB, ou None si elle n'a pas d'identifiant IMDb."""
         media = "tv" if kind == "series" else "movie"
-        for title, year in titles:
+        imdb = self.finder._imdb_of(media, found["id"])
+        if not imdb:
+            if f"{media}:{found['id']}" not in self.finder.imdb:
+                raise OSError("TMDB injoignable")  # pas de réponse, à ne pas prendre pour « aucun identifiant »
+            return None
+        return {"imdb": imdb, "type": kind,
+                "title": found.get("title") or found.get("name") or imdb,
+                "year": discovery.year_of(found.get("release_date") or found.get("first_air_date")),
+                "poster": discovery.image(found.get("poster_path"), "w342"),
+                "background": discovery.image(found.get("backdrop_path"), "w1280")}
+
+    def _by_tmdb(self, kind, tmdb_id):
+        """Titre dont le serveur donne l'identifiant TMDB."""
+        if not re.fullmatch(r"[1-9]\d{0,9}", str(tmdb_id or "")):
+            return None
+        try:
+            found = self.finder.loc._get(f"/{'tv' if kind == 'series' else 'movie'}/{tmdb_id}", {"language": "fr-FR"})
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            raise
+        return self._item(kind, found) if isinstance(found, dict) and found.get("id") else None
+
+    def _server_tmdb(self, kind, ref):
+        """Identifiant TMDB de la fiche détaillée du serveur, s'il en donne un."""
+        name, key = ("get_series_info", "series_id") if kind == "series" else ("get_vod_info", "vod_id")
+        url = self._api_url(name, **{key: str(ref)}) if ref else None
+        if not url:
+            return None
+        try:
+            data = json.loads(b"".join(self._read(url, by_line=False)))
+        except (OSError, ValueError, http.client.HTTPException):
+            return None
+        info = data.get("info") if isinstance(data, dict) else None
+        return (info.get("tmdb_id") or info.get("tmdb")) if isinstance(info, dict) else None
+
+    def _search(self, kind, wanted):
+        """Titre pour Aurora, ou None si TMDB ne le connaît pas ; lève une erreur en cas de panne.
+        Identifiant TMDB du serveur, puis recherche du nom, puis fiche détaillée du serveur."""
+        item = self._by_tmdb(kind, wanted["tmdb"])
+        if item:
+            return item
+        media = "tv" if kind == "series" else "movie"
+        for title, year in wanted["titles"]:
             data = self.finder.loc._get(f"/search/{media}", {"query": title, "language": "fr-FR",
                                                               "include_adult": "false"})
             found = self._pick(data.get("results") or [], title, year)
-            if not found:
-                continue
-            imdb = self.finder._imdb_of(media, found["id"])
-            if imdb:
-                return {"imdb": imdb, "type": kind,
-                        "title": found.get("title") or found.get("name") or title,
-                        "year": discovery.year_of(found.get("release_date") or found.get("first_air_date")),
-                        "poster": discovery.image(found.get("poster_path"), "w342"),
-                        "background": discovery.image(found.get("backdrop_path"), "w1280")}
-            if f"{media}:{found['id']}" not in self.finder.imdb:
-                raise OSError("TMDB injoignable")  # pas de réponse, à ne pas prendre pour « aucun identifiant »
-        return None
+            item = self._item(kind, found) if found else None
+            if item:
+                return item
+        return None if wanted["tmdb"] else self._by_tmdb(kind, self._server_tmdb(kind, wanted["ref"]))
 
-    def _resolve(self, kind, titles):
+    def _resolve(self, kind, wanted):
         """(clé, entrée de la mémoire) ; une panne donne (clé, None) et n'est pas retenue."""
-        key = f"{kind}:{titles[0][0]}:{titles[0][1]}"
+        title, year = wanted["titles"][0]
+        key = f"2:{kind}:{title}:{year}"  # « 2 » : règles de recherche, à changer avec elles
         known = (self.data.get("known") or {}).get(key)
         if known and known.get("until", 0) > time.time():
             return key, known
         try:
-            item = self._search(kind, titles)
+            item = self._search(kind, wanted)
         except (OSError, ValueError, http.client.HTTPException):  # URLError et HTTPError comprises
             return key, None
         return key, {"item": item, "until": time.time() + (FOUND_TTL if item else UNKNOWN_TTL)}
 
     @staticmethod
     def _pick(results, title, year):
-        """Même titre (français ou original) et année proche ; jamais un simple « presque »."""
+        """Même titre (français ou original) et année à un an près ; à défaut, titre très proche
+        si l'année le confirme. Sans année, seul le même titre est accepté."""
         wanted = normalize(title)
-        same = [r for r in results if isinstance(r, dict) and r.get("id") and wanted
-                and wanted in {normalize(r.get(k)) for k in ("title", "original_title", "name", "original_name")}]
-        if year is None:
-            return same[0] if same else None
-        for r in same:
+        if not wanted:
+            return None
+        close = []
+        for r in results:
+            if not isinstance(r, dict) or not r.get("id"):
+                continue
             found = discovery.year_of(r.get("release_date") or r.get("first_air_date"))
-            if found and abs(found - year) <= 1:
+            if year is not None and (not found or abs(found - year) > 1):
+                continue
+            names = {normalize(r.get(k)) for k in ("title", "original_title", "name", "original_name")} - {""}
+            if wanted in names:
                 return r
-        return None
+            likeness = max((difflib.SequenceMatcher(None, wanted, n).ratio() for n in names), default=0)
+            if year is not None and likeness >= 0.88:
+                close.append((likeness, r))
+        return max(close, key=lambda c: c[0])[1] if close else None
 
     def _failed(self, why):
         self.status = why
@@ -374,20 +429,52 @@ class RecentAdditions:
         out = []
         for kind, label in (("movie", "films"), ("series", "séries")):
             try:
-                names, origin = self._api_names(kind)
+                entries, origin = self._api_entries(kind)
             except urllib.error.HTTPError as e:
                 out.append(f"✗ {label} : l'API du serveur répond une erreur HTTP {e.code}")
                 continue
             except Exception as e:  # noqa: BLE001 (le message peut contenir l'adresse)
                 out.append(f"✗ {label} : API du serveur illisible ({type(e).__name__})")
                 continue
-            if names:
+            if entries:
                 out.append(f"✓ {label} : {origin}")
-                for titles in self._candidates(kind, names)[:8]:
-                    out.append(f"    {titles[0][0]} ({titles[0][1] or 'année inconnue'})")
+                for wanted in self._candidates(kind, entries, limit=8):
+                    title, year = wanted["titles"][0]
+                    out.append(f"    {title} ({year or 'année inconnue'})")
+        unknown = [key.split(":", 2)[2].rsplit(":", 1)[0] for key, entry in (self.data.get("known") or {}).items()
+                   if not entry.get("item") and key.count(":") >= 3]
+        if unknown:
+            out.append(f"Non reconnus par TMDB, donc absents d'Aurora ({len(unknown)}) :")
+            out += [f"    {name}" for name in unknown[:80]]
         if any(line.startswith("✓") for line in out):
             return "\n".join(out)
         return "\n".join(out + [self._list_report()])
+
+    def explain(self, text):
+        """Ce que devient un titre : présence sur le serveur, rang, réponse de TMDB."""
+        words = normalize(text).split()
+        out = []
+        for kind, label in (("movie", "film"), ("series", "série")):
+            try:
+                entries, _ = self._api_entries(kind, limit=1_000_000)
+            except Exception as e:  # noqa: BLE001 (le message peut contenir l'adresse)
+                out.append(f"✗ {label}s : API du serveur illisible ({type(e).__name__})")
+                continue
+            found = [e for e in entries if all(w in normalize(e["name"]) for w in words)]
+            keys = [(normalize(c["titles"][0][0]), c["titles"][0][1])
+                    for c in self._candidates(kind, entries, limit=MAX_CANDIDATES)]
+            for entry, wanted in [(e, c) for e in found[:200] for c in self._candidates(kind, [e])][:12]:
+                title, year = wanted["titles"][0]
+                key = (normalize(title), year)
+                rank = f"ajout n° {keys.index(key) + 1}" if key in keys else f"au-delà des {MAX_CANDIDATES} derniers ajouts"
+                day = time.strftime("%d/%m/%Y", time.localtime(entry["date"])) if entry["date"] else "date inconnue"
+                try:
+                    item = self._search(kind, wanted)
+                    answer = f"{item['title']} ({item['imdb']})" if item else "inconnu de TMDB, ou sans identifiant IMDb"
+                except (OSError, ValueError, http.client.HTTPException) as e:
+                    answer = f"TMDB n'a pas répondu ({type(e).__name__})"
+                out.append(f"{label} : {entry['name']} — {day}, {rank}\n    → {answer}")
+        return "\n".join(out) or "Aucun film ni série de ce nom sur le serveur."
 
     def _list_report(self):
         """Même résumé pour une simple liste M3U."""
@@ -422,5 +509,7 @@ def split_groups(value):
 if __name__ == "__main__":
     import localize
     _loc = localize.TrailerLocalizer(os.environ.get("TMDB_API_KEY", ""), None)
-    print(RecentAdditions(os.environ.get("PLAYLIST_URL", ""), discovery.Discovery(_loc, None), None,
-                          groups=split_groups(os.environ.get("PLAYLIST_GROUPS"))).report())
+    _recent = RecentAdditions(os.environ.get("PLAYLIST_URL", ""), discovery.Discovery(_loc, None),
+                              os.environ.get("CACHE_DIR", "/cache"),
+                              groups=split_groups(os.environ.get("PLAYLIST_GROUPS")))
+    print(_recent.explain(" ".join(sys.argv[1:])) if len(sys.argv) > 1 else _recent.report())
