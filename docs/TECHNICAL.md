@@ -12,7 +12,7 @@ voir [PLAYER-ENGINE.md](PLAYER-ENGINE.md) ; pour l'organisation du code,
 |---|---|---|
 | Langage | **Swift 6** (concurrence stricte) | toute l'application et sa logique |
 | Interface | **SwiftUI** (tvOS 18+) | écrans, rangées, focus de la Siri Remote |
-| Lecteur | **UIKit** + **AetherEngine 7.53.1** (FFmpeg) + **AVFoundation** | lecture MKV/HEVC/HDR/DTS…, télécommande |
+| Lecteur | **UIKit** + **AetherEngine 7.85.0** (FFmpeg) + **AVFoundation** | lecture MKV/HEVC/HDR/DTS…, télécommande |
 | Logique métier | **LanterneCore** (paquet SwiftPM, sans interface) | protocole Stremio, compte, bibliothèque, tri des sources, réglages |
 | Carrousel d'accueil | **TVServices** (extension Top Shelf) | dernières sorties, bandes-annonces |
 | Reconnaissance de texte | **Vision** | détection des logos de titre illisibles |

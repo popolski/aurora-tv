@@ -150,4 +150,5 @@ Fait hors liste (04/11/2026) : bandes-annonces en français (VF > VOSTFR > VO, T
    implémenté (build 111), à valider.
 
 Écarté par l'utilisateur : profils multiples. Reporté : chapitres des fichiers MKV.
-Ensuite : AetherEngine 7.85.0, seul dans son build ; licences et documentation.
+AetherEngine 7.53.1 → 7.85.0 : fait, seul dans le build 112, à valider (retour possible : build 111).
+Ensuite : licences et documentation.

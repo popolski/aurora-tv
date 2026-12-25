@@ -94,3 +94,17 @@ Pour chaque ligne, comparer « Annoncé » et « Détecté » dans Informations.
 | F2 | Lecture d'un film complet (> 90 min) sans blocage | |
 | F3 | Mise en arrière-plan (bouton TV) pendant la lecture puis retour | |
 | F4 | Journaux envoyés au récepteur après la série et joints au compte rendu | |
+
+## G. Après une montée de version du moteur (build 112 : AetherEngine 7.85.0)
+
+| # | Vérification | Résultat |
+|---|---|---|
+| G1 | Clips de test (Réglages › Diagnostics › Tester le lecteur) : H.264, HEVC deux pistes, DTS | |
+| G2 | Film déjà commencé : reprise au bon endroit, son et image synchronisés | |
+| G3 | Avance et recul, courts puis longs : l'image et le son reviennent ensemble | |
+| G4 | Film Dolby Vision ou HDR : la télévision affiche le bon mode, couleurs normales | |
+| G5 | Film en DTS ou TrueHD : du son dès le départ, et après un saut | |
+| G6 | Sous-titres SRT et PGS (image) : présents, bien placés, encore là après un retour en arrière | |
+| G7 | Changement de piste audio en cours de film | |
+| G8 | Pause de 2 minutes, puis reprise | |
+| G9 | Enchaînement de deux épisodes | |

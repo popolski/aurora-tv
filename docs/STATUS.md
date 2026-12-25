@@ -7,7 +7,7 @@ Chaque fonction est évaluée sur quatre niveaux, distincts : **implémentée** 
 
 ✅ fait · 🟡 partiel · ⏳ pas encore vérifié · — sans objet
 
-Dernière mise à jour : 25 décembre 2026, build 111.
+Dernière mise à jour : 25 décembre 2026, build 112.
 
 | Fonction | Implémentée | Compilée | Testée automatiquement | Validée sur l'Apple TV |
 |---|---|---|---|---|
@@ -16,6 +16,7 @@ Dernière mise à jour : 25 décembre 2026, build 111.
 | Sources : analyse, tri, lisibilité estimée, filtres à compteurs | ✅ | ✅ | ✅ | ✅ filtres (build 42) |
 | Bibliothèque, progression, reprise, épisode suivant | ✅ | ✅ | ✅ | ✅ reprise et synchro (build 8) ; 🟡 encart au début du générique (dépend des minutages TheIntroDB) |
 | Lecteur (AetherEngine + repli AVPlayer), jalons, chien de garde | ✅ | ✅ | ✅ tests d'interface sur simulateur | ✅ clips de test (build 6), pistes audio et sous-titres (build 8), films réels (build 8) ; ⏳ HDR10 / Dolby Vision / Atmos à qualifier |
+| Moteur AetherEngine 7.85.0 (FFmpeg 9.1), auparavant 7.53.1 (FFmpeg 8.1) | ✅ | ⏳ | — (fonctions utilisées par Aurora comparées une à une, identiques) | ⏳ |
 | Télécommande : sauts, défilement accéléré, touches ⏪/⏩ | ✅ | ✅ | — | ✅ (builds 18 et 19) |
 | Passer l'intro (TheIntroDB, AniSkip), heure de fin | ✅ | ✅ | ✅ réponses simulées | ✅ (build 31) |
 | Interface « Aurore » : accueil, barre d'onglets en haut, nom et icône | ✅ | ✅ | ✅ 4/4 tests d'interface | ✅ (builds 17 à 34) |
