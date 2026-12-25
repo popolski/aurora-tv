@@ -35,8 +35,6 @@ struct LibraryView: View {
         }
     }
 
-    private let columns = Array(repeating: GridItem(.fixed(Theme.Poster.width), spacing: 48), count: 6)
-
     var body: some View {
         ImmersivePage(candidate: focused ?? items.first?.previewMeta) {
             header
@@ -45,7 +43,7 @@ struct LibraryView: View {
                 if items.isEmpty {
                     MessageView(systemImage: "books.vertical", title: emptyTitle, message: emptyMessage)
                 } else {
-                    LazyVGrid(columns: columns, alignment: .leading, spacing: 60) {
+                    LazyVGrid(columns: Theme.Poster.gridColumns, alignment: .leading, spacing: 60) {
                         ForEach(items) { item in
                             if section == .continueWatching {
                                 ContinueWatchingCard(item: item) { focused = $0 }

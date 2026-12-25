@@ -153,14 +153,9 @@ struct HomeView: View {
                 .scrollTargetBehavior(.viewAligned)
                 // En revenant sur l'onglet : le focus reprend sur la dernière carte choisie.
                 .defaultFocus($focusedCard, lastFocusedCard)
-                // Masque : les rangées qui remontent disparaissent en fondu au lieu de
-                // passer sous le résumé du bandeau (constaté sur l'appareil, build 10).
-                .mask(
-                    LinearGradient(stops: [.init(color: .clear, location: 0),
-                                           .init(color: .black, location: 0.1),
-                                           .init(color: .black, location: 1)],
-                                   startPoint: .top, endPoint: .bottom)
-                )
+                // Les rangées qui remontent disparaissent en fondu au lieu de passer sous le
+                // résumé du bandeau (constaté sur l'appareil, build 10).
+                .edgeFade(top: 0.07)
             }
         }
         .onAppear { appearedAt = Date(); configure(); prefetch() }
@@ -224,28 +219,29 @@ struct HomeView: View {
                             : "Vos addons ne proposent pas de catalogue affichable sur l'accueil.")
         }
         if !model.continueWatching.isEmpty {
-            ShelfRow(title: "Continuer à regarder", items: model.continueWatching, cardHeight: BackdropCard.height) { item in
+            ShelfRow(title: "Continuer à regarder", items: model.continueWatching) { item in
                 ContinueWatchingBackdrop(item: item, meta: home.enriched[item.id]) { focusChanged(item.previewMeta) }
                     .focused($focusedCard, equals: "cw|\(item.id)")
             }
         }
         if !thisWeek.isEmpty {
-            ShelfRow(title: "Cette semaine", subtitle: "Épisodes de vos séries", items: thisWeek, cardHeight: BackdropCard.height) { entry in
+            ShelfRow(title: "Cette semaine", subtitle: "Épisodes de vos séries", items: thisWeek) { entry in
                 BackdropCard(title: entry.series.name, imageURL: entry.video.thumbnail ?? entry.series.background,
                              fallbackURL: entry.series.poster, logoURL: entry.series.displayLogo,
                              nonLatinOrigin: entry.series.nonLatinOrigin,
                              subtitle: [entry.video.episodeCode, EpisodeCalendar.dayLabel(for: entry.released).capitalizedFirst]
                                 .compactMap { $0 }.joined(separator: " · "),
+                             stacksSubtitle: true,
                              badge: entry.released > Date() ? nil : "Disponible",
                              route: .meta(entry.series), onFocus: { focusChanged(entry.series) })
                     .focused($focusedCard, equals: "week|\(entry.id)")
             }
         }
         if !model.libraryItems.isEmpty {
-            ShelfRow(title: "Ma liste", items: Array(model.libraryItems.prefix(30)), cardHeight: BackdropCard.height) { item in
+            ShelfRow(title: "Ma liste", items: Array(model.libraryItems.prefix(30))) { item in
                 let rich = home.enriched[item.id]
                 BackdropCard(title: rich?.name ?? item.name, imageURL: rich?.background, fallbackURL: item.poster, logoURL: rich?.displayLogo,
-                             nonLatinOrigin: rich?.nonLatinOrigin ?? false, inCinema: rich?.isInCinema ?? false, rating: rich?.imdbRating,
+                             nonLatinOrigin: rich?.nonLatinOrigin ?? false, inCinema: rich?.isInCinema ?? false,
                              badge: rich.map { EpisodeCalendar.hasNewEpisode(series: $0, item: item) } == true ? "Nouvel épisode" : nil,
                              route: .meta(rich ?? item.previewMeta), onFocus: { focusChanged(item.previewMeta) })
                     .focused($focusedCard, equals: "list|\(item.id)")
@@ -254,11 +250,8 @@ struct HomeView: View {
         recentRow("Films ajoutés dernièrement", recentMovies, key: "recent-films")
         recentRow("Séries ajoutées dernièrement", recentSeries, key: "recent-series")
         if let seed = becauseSeed, !becauseItems.isEmpty {
-            ShelfRow(title: "Parce que vous avez regardé \(seed.name)", items: becauseItems, cardHeight: BackdropCard.height) { item in
-                BackdropCard(title: item.title, imageURL: item.background, fallbackURL: item.poster,
-                             subtitle: [item.type == ContentType.series ? "Série" : "Film", item.year.map(String.init)]
-                                .compactMap { $0 }.joined(separator: " · "),
-                             route: .meta(item.meta), onFocus: { focusChanged(item.meta) })
+            ShelfRow(title: "Parce que vous avez regardé \(seed.name)", items: becauseItems, cardSize: Theme.Poster.rowSize) { item in
+                RowPoster(meta: item.meta) { focusChanged(item.meta) }
                     .focused($focusedCard, equals: "because|\(item.id)")
             }
         }
@@ -270,12 +263,9 @@ struct HomeView: View {
     @ViewBuilder private func recentRow(_ title: String, _ list: AvailableTitlesModel, key: String) -> some View {
         let titles = model.visibleTitles(list.titles)
         if !titles.isEmpty {
-            ShelfRow(title: title, subtitle: "Disponibles avec vos addons", items: titles, cardHeight: BackdropCard.height,
+            ShelfRow(title: title, items: titles, cardSize: Theme.Poster.rowSize,
                      onReachEnd: { list.loadMore(app: model) }) { meta in
-                BackdropCard(title: meta.name, imageURL: meta.background, fallbackURL: meta.poster, subtitle: meta.displayYear,
-                             badge: PlaylistAddon.owns(meta.id) ? "Playlist" : nil,
-                             route: .meta(meta), onFocus: { focusChanged(meta) })
-                    .opacity(model.isDimmed(meta) ? 0.45 : 1)
+                RowPoster(meta: meta) { focusChanged(meta) }
                     .focused($focusedCard, equals: "\(key)|\(meta.id)")
             }
         }
@@ -372,7 +362,7 @@ struct HomeView: View {
     }
 }
 
-/// Rangée de catalogue (cartes paysage).
+/// Rangée de catalogue (affiches).
 struct CatalogShelf: View {
     @Environment(AppModel.self) private var model
     let row: CatalogRowModel
@@ -381,13 +371,25 @@ struct CatalogShelf: View {
 
     var body: some View {
         ShelfRow(title: row.title, subtitle: row.subtitle, items: model.visibleTitles(row.items), isLoading: row.isLoading, error: row.error,
-                 cardHeight: BackdropCard.height, onReachEnd: { row.loadNextPage() }) { meta in
-            BackdropCard(title: meta.name, imageURL: meta.background, fallbackURL: meta.poster, logoURL: meta.displayLogo,
-                         nonLatinOrigin: meta.nonLatinOrigin, inCinema: meta.isInCinema, rating: meta.imdbRating, route: .meta(meta), onFocus: { onFocus(meta) })
-                .opacity(model.isDimmed(meta) ? 0.45 : 1)
+                 cardSize: Theme.Poster.rowSize, onReachEnd: { row.loadNextPage() }) { meta in
+            RowPoster(meta: meta) { onFocus(meta) }
                 .focused(focus, equals: "\(row.id)|\(meta.id)")
         }
         .onAppear { row.loadIfNeeded() }
+    }
+}
+
+/// Affiche d'une rangée de l'accueil, sans légende : le bandeau présente le titre qui a le focus.
+struct RowPoster: View {
+    @Environment(AppModel.self) private var model
+    let meta: MetaItem
+    let onFocus: () -> Void
+
+    var body: some View {
+        PosterCard(title: meta.name, imageURL: meta.poster, fallbackURL: PosterFallback.url(id: meta.id, poster: meta.poster),
+                   shape: meta.posterShape, badge: PlaylistAddon.owns(meta.id) ? "Playlist" : nil, inCinema: meta.isInCinema,
+                   width: Theme.Poster.rowSize.width, captioned: false, route: .meta(meta), onFocus: onFocus)
+            .opacity(model.isDimmed(meta) ? 0.45 : 1)
     }
 }
 
@@ -403,7 +405,7 @@ struct ContinueWatchingBackdrop: View {
         BackdropCard(title: meta?.name ?? item.name, imageURL: meta?.background, fallbackURL: item.poster, logoURL: meta?.displayLogo,
                      nonLatinOrigin: meta?.nonLatinOrigin ?? false,
                      subtitle: ContinueWatchingCard.subtitle(for: item),
-                     progress: item.state.progress, inCinema: meta?.isInCinema ?? false, rating: meta?.imdbRating,
+                     progress: item.state.progress, inCinema: meta?.isInCinema ?? false,
                      badge: meta.map { EpisodeCalendar.hasNewEpisode(series: $0, item: item) } == true ? "Nouvel épisode" : nil,
                      action: { model.quickPlay(meta ?? item.previewMeta) }, resuming: meta ?? item.previewMeta, onFocus: onFocus)
     }
@@ -447,12 +449,12 @@ struct ContinueWatchingCard: View {
         if let video = item.state.videoID, item.type == ContentType.series {
             let parts = video.split(separator: ":")
             if parts.count >= 3, let s = Int(parts[parts.count - 2]), let e = Int(parts[parts.count - 1]) {
-                return item.state.timeOffset <= 1 ? String(format: "Suivant : S%02dE%02d", s, e) : String(format: "S%02dE%02d", s, e)
+                return item.state.timeOffset <= 1 ? String(format: "Suivant S%02dE%02d", s, e) : String(format: "S%02dE%02d", s, e)
             }
         }
-        if item.state.duration > 0 {
-            let remaining = max(0, item.state.duration - item.state.timeOffset) / 60_000
-            return "Reste \(remaining) min"
+        if let remaining = FactLine.remaining(position: TimeInterval(item.state.timeOffset) / 1000,
+                                              runtime: TimeInterval(item.state.duration) / 1000) {
+            return remaining.capitalizedFirst
         }
         return ContentTypeLabel.label(for: item.type)
     }

@@ -18,7 +18,6 @@ struct PersonView: View {
     }
 
     @State private var phase: Phase = .loading
-    private let columns = Array(repeating: GridItem(.fixed(Theme.Poster.width), spacing: 48), count: 6)
 
     var body: some View {
         ScrollView(.vertical) {
@@ -46,7 +45,7 @@ struct PersonView: View {
                     section("Films", filmography.movies)
                     section("Séries", filmography.series)
                     Text("Source : Wikidata. Certaines œuvres peuvent manquer ou ne pas avoir de sources dans vos addons.")
-                        .font(.system(size: 19)).foregroundStyle(Theme.textTertiary)
+                        .font(.manrope(19, .semibold)).foregroundStyle(Theme.textTertiary)
                         .padding(.horizontal, Theme.horizontalMargin)
                 }
             }
@@ -84,7 +83,7 @@ struct PersonView: View {
             VStack(alignment: .leading, spacing: 24) {
                 Text(title).font(.sectionTitle).foregroundStyle(Theme.textPrimary)
                     .padding(.horizontal, Theme.horizontalMargin)
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 60) {
+                LazyVGrid(columns: Theme.Poster.gridColumns, alignment: .leading, spacing: 60) {
                     ForEach(credits) { credit in
                         PosterCard(title: credit.title, imageURL: credit.posterURL, subtitle: caption(credit),
                                    route: .meta(MetaItem(id: credit.imdbID, type: credit.type, name: credit.title,

@@ -7,33 +7,42 @@ import Observation
 enum Theme {
     /// Fond de repli (nuit violacée) quand aucune image ne teinte l'écran.
     static let background = Color(red: 0.071, green: 0.035, blue: 0.110)
-    static let backgroundDeep = Color(red: 0.045, green: 0.022, blue: 0.070)
+    static let backgroundDeep = Color(red: 0.035, green: 0.024, blue: 0.059)
     /// Surfaces « verre » : blanc translucide.
     static let surface = Color.white.opacity(0.10)
     static let surfaceRaised = Color.white.opacity(0.18)
     static let stroke = Color.white.opacity(0.26)
+    /// Boutons sans contour, posés sur une image.
+    static let button = Color.white.opacity(0.16)
     /// Accent chaud (lueur d'aurore) pour les petits signaux : progression, badges.
     static let accent = Color(red: 1.0, green: 0.698, blue: 0.478)
     static let accentSoft = Color(red: 1.0, green: 0.698, blue: 0.478).opacity(0.2)
     /// Le focus est blanc : contraste maximal sur n'importe quelle image.
     static let focus = Color.white
-    static let onFocus = Color(red: 0.165, green: 0.078, blue: 0.251)
+    static let onFocus = Color(red: 0.102, green: 0.059, blue: 0.157)
+    /// Étoile de la note IMDb.
+    static let star = Color(red: 1.0, green: 0.812, blue: 0.361)
     static let textPrimary = Color.white
     static let textSecondary = Color.white.opacity(0.82)
     static let textTertiary = Color.white.opacity(0.6)
     static let danger = Color(red: 1.0, green: 0.48, blue: 0.45)
     static let success = Color(red: 0.55, green: 0.92, blue: 0.68)
 
-    /// Marges latérales de sécurité (zone sûre des téléviseurs).
-    static let horizontalMargin: CGFloat = 110
+    /// Marge latérale, en plus de la zone sûre des téléviseurs (80) : 100 points du bord.
+    static let horizontalMargin: CGFloat = Platform.isTV ? 20 : 60
     static let rowSpacing: CGFloat = 40
-    static let cornerRadius: CGFloat = 26
+    static let cornerRadius: CGFloat = 18
 
     enum Poster {
         static let width: CGFloat = 240
         static var height: CGFloat { width * 1.5 }
-        static let landscapeWidth: CGFloat = 400
-        static var landscapeHeight: CGFloat { landscapeWidth * 9 / 16 }
+        /// Affiches sans légende des rangées de l'accueil.
+        static let rowSize = CGSize(width: 228, height: 342)
+        /// Affiche et sa légende.
+        static let captionedSize = CGSize(width: width, height: height + 84)
+        /// Grilles : 6 affiches, 1 720 points d'une marge à l'autre.
+        static let gridSpacing: CGFloat = 56
+        static let gridColumns = Array(repeating: GridItem(.fixed(width), spacing: gridSpacing), count: 6)
     }
 }
 
@@ -55,7 +64,7 @@ extension Font {
     /// Typographie lisible à plusieurs mètres (tailles de base tvOS à 1080p).
     static let heroTitle = Font.manrope(104, .heavy)
     static let screenTitle = Font.manrope(56, .heavy)
-    static let sectionTitle = Font.manrope(28, .heavy)
+    static let sectionTitle = Font.manrope(31, .heavy)
     static let cardTitle = Font.manrope(24, .heavy)
     static let bodyLarge = Font.manrope(27, .medium)
     static let meta = Font.manrope(23, .semibold)
@@ -64,52 +73,19 @@ extension Font {
 
 // MARK: - Teinte ambiante
 
-/// Couleur dominante de l'image mise en avant, partagée par tout l'écran.
+/// Deux couleurs vives de l'image mise en avant, partagées par tous les écrans.
 @MainActor
 @Observable
 final class Ambient {
-    var tint: Color = Color(red: 0.48, green: 0.18, blue: 0.42)
+    private(set) var primary = Color(VividPalette.fallback.primary)
+    private(set) var secondary = Color(VividPalette.fallback.secondary)
 
     func update(from image: UIImage) {
-        guard let color = Self.averageColor(image) else { return }
-        withAnimation(.easeInOut(duration: 0.8)) { tint = color }
-    }
-
-    /// Moyenne des pixels (image réduite à 1×1), saturée et assombrie pour
-    /// rester lisible sous du texte blanc.
-    nonisolated static func averageColor(_ image: UIImage) -> Color? {
-        guard let cg = image.cgImage else { return nil }
-        var pixel = [UInt8](repeating: 0, count: 4)
-        guard let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
-                                      space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        context.interpolationQuality = .medium
-        context.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-        let ui = UIColor(red: CGFloat(pixel[0]) / 255, green: CGFloat(pixel[1]) / 255, blue: CGFloat(pixel[2]) / 255, alpha: 1)
-        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        ui.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
-        return Color(hue: Double(h), saturation: Double(min(1, s * 1.35 + 0.12)), brightness: Double(min(0.62, max(0.28, b * 0.9))))
-    }
-}
-
-/// Fond commun : dégradé teinté par la couleur ambiante.
-struct AmbientBackground: View {
-    @Environment(Ambient.self) private var ambient
-
-    var body: some View {
-        ZStack {
-            Theme.backgroundDeep
-            RadialGradient(colors: [ambient.tint.opacity(0.95), ambient.tint.opacity(0.35), Theme.backgroundDeep],
-                           center: UnitPoint(x: 0.78, y: 0.18), startRadius: 40, endRadius: 1500)
+        let palette = image.vividPalette
+        withAnimation(.easeInOut(duration: 0.8)) {
+            primary = Color(palette.primary)
+            secondary = Color(palette.secondary)
         }
-        .ignoresSafeArea()
-    }
-}
-
-extension View {
-    /// Fond d'écran commun (teinte ambiante).
-    func screenBackground() -> some View {
-        background(AmbientBackground())
     }
 }
 
@@ -146,9 +122,9 @@ struct PillButtonStyle: ButtonStyle {
                 .padding(.vertical, compact ? 12 : 20)
                 .foregroundStyle(filled ? Theme.onFocus : Theme.textPrimary)
                 .background(
-                    Capsule().fill(filled ? Theme.focus : (selected ? Theme.surfaceRaised : Theme.surface))
+                    Capsule().fill(filled ? Theme.focus : (selected ? Theme.surfaceRaised : Theme.button))
                 )
-                .overlay(Capsule().strokeBorder(filled ? Color.clear : (selected ? Color.white.opacity(0.7) : Theme.stroke), lineWidth: selected ? 2 : 1))
+                .overlay(Capsule().strokeBorder(Color.white.opacity(selected && !filled ? 0.7 : 0), lineWidth: 2))
                 .scaleEffect(isFocused ? 1.08 : (configuration.isPressed ? 0.96 : 1))
                 .shadow(color: .black.opacity(isFocused ? 0.45 : 0), radius: 24, y: 12)
                 .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isFocused)
@@ -168,11 +144,10 @@ struct CircleButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .font(.system(size: 30, weight: .semibold))
-                .frame(width: 80, height: 80)
+                .font(.system(size: 31, weight: .semibold))
+                .frame(width: 84, height: 84)
                 .foregroundStyle(isFocused ? Theme.onFocus : Theme.textPrimary)
-                .background(Circle().fill(isFocused ? Theme.focus : Theme.surface))
-                .overlay(Circle().strokeBorder(isFocused ? Color.clear : Theme.stroke, lineWidth: 1))
+                .background(Circle().fill(isFocused ? Theme.focus : Theme.button))
                 .scaleEffect(isFocused ? 1.1 : 1)
                 .shadow(color: .black.opacity(isFocused ? 0.45 : 0), radius: 20, y: 10)
                 .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isFocused)
@@ -216,28 +191,38 @@ struct RowButtonStyle: ButtonStyle {
     }
 }
 
-/// Carte image focalisable : coins arrondis, anneau blanc et élévation au focus.
+/// Carte image focalisable. Au focus : liseré fin, agrandissement et halo de la couleur de l'image ;
+/// les autres cartes sont légèrement assombries.
 struct GlassCardButtonStyle: ButtonStyle {
     var cornerRadius: CGFloat = Theme.cornerRadius
+    var glow: Color?
 
     func makeBody(configuration: Configuration) -> some View {
-        CardBody(configuration: configuration, cornerRadius: cornerRadius)
+        CardBody(configuration: configuration, cornerRadius: cornerRadius, glow: glow)
     }
 
     private struct CardBody: View {
         let configuration: ButtonStyleConfiguration
         let cornerRadius: CGFloat
+        let glow: Color?
         @Environment(\.isFocused) private var isFocused
+
+        private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: cornerRadius, style: .continuous) }
 
         var body: some View {
             configuration.label
-                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .strokeBorder(Theme.focus, lineWidth: isFocused ? 5 : 0)
-                )
-                .scaleEffect(isFocused ? 1.07 : (configuration.isPressed ? 0.97 : 1))
-                .shadow(color: .black.opacity(isFocused ? 0.55 : 0.25), radius: isFocused ? 30 : 10, y: isFocused ? 18 : 6)
+                .overlay(Color.black.opacity(isFocused || !Platform.isTV ? 0 : 0.14))
+                .clipShape(shape)
+                .overlay(shape.strokeBorder(Color.white.opacity(isFocused ? 0.95 : 0), lineWidth: 3))
+                .background {
+                    // Une seule carte a le focus : un seul halo dessiné à la fois.
+                    if isFocused, let glow {
+                        shape.fill(glow).padding(-8).blur(radius: 38).offset(y: 12).opacity(0.8)
+                            .transition(.opacity)
+                    }
+                }
+                .shadow(color: .black.opacity(isFocused ? 0.55 : 0.3), radius: isFocused ? 26 : 11, y: isFocused ? 18 : 7)
+                .scaleEffect(isFocused ? 1.09 : (configuration.isPressed ? 0.97 : 1))
                 .animation(.spring(response: 0.32, dampingFraction: 0.78), value: isFocused)
         }
     }
@@ -261,58 +246,6 @@ struct Badge: View {
             .foregroundStyle(announced ? tint : Theme.onFocus)
             .background(Capsule().fill(announced ? Color.white.opacity(0.08) : tint))
             .overlay(Capsule().strokeBorder(tint.opacity(announced ? 0.6 : 0), lineWidth: 1.5))
-    }
-}
-
-/// Puce d'information translucide (genre, saison, note…).
-struct Chip: View {
-    let text: String
-    var systemImage: String?
-    /// Teinte discrète (contour et texte) pour une information à signaler.
-    var tint: Color?
-
-    var body: some View {
-        HStack(spacing: 8) {
-            if let systemImage { Image(systemName: systemImage).font(.system(size: 17, weight: .bold)) }
-            Text(text)
-        }
-        .font(.manrope(20, .bold))
-        .lineLimit(1)
-        .foregroundStyle(tint ?? Theme.textPrimary)
-        .padding(.horizontal, 18)
-        .padding(.vertical, 8)
-        .background(Capsule().fill(Color.white.opacity(tint == nil ? 0.16 : 0.08)))
-        .overlay(Capsule().strokeBorder((tint ?? Color.white).opacity(tint == nil ? 0.22 : 0.55), lineWidth: 1))
-    }
-}
-
-/// Note IMDb discrète sur une miniature : « IMDb » sur fond jaune, puis la note.
-struct RatingBadge: View {
-    let rating: String
-
-    /// Note affichable : « 7.4 » → « 7,4 » ; ignore les valeurs vides ou nulles.
-    static func display(_ raw: String?) -> String? {
-        guard let raw = raw?.trimmingCharacters(in: .whitespaces), let value = Double(raw), value > 0, value <= 10 else { return nil }
-        return value.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "fr_FR")))
-    }
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text("IMDb")
-                .font(.system(size: 13, weight: .black))
-                .foregroundStyle(.black)
-                .padding(.horizontal, 5)
-                .padding(.vertical, 2)
-                .background(RoundedRectangle(cornerRadius: 4).fill(Color(red: 0.96, green: 0.77, blue: 0.09)))
-            Text(rating)
-                .font(.manrope(17, .heavy))
-                .foregroundStyle(.white)
-                .monospacedDigit()
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(Capsule().fill(Theme.backgroundDeep.opacity(0.72)))
-        .accessibilityLabel(Text("Note IMDb \(rating)"))
     }
 }
 
@@ -352,7 +285,7 @@ struct SectionHeader: View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             Text(title).font(.sectionTitle).foregroundStyle(Theme.textPrimary)
             if let subtitle {
-                Text(subtitle).font(.manrope(19, .semibold)).foregroundStyle(Theme.textTertiary)
+                Text(subtitle).font(.manrope(20, .semibold)).foregroundStyle(Theme.textTertiary)
             }
         }
         .padding(.horizontal, Theme.horizontalMargin)

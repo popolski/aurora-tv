@@ -3,15 +3,12 @@ import LanterneCore
 
 struct DetailView: View {
     @Environment(AppModel.self) private var app
-    @Environment(Ambient.self) private var ambient
     @State private var detail: DetailModel
     @Namespace private var focusNamespace
     @State private var trailerURL: URL?
     @FocusState private var focusedAction: SecondaryAction?
     /// « Lire » reçoit le focus dès qu'il apparaît (les noms cliquables sont au-dessus).
     @FocusState private var playFocused: Bool
-    /// Logo de titre lisible (reconnaissance de texte) ; sinon le titre en texte.
-    @State private var logoReadable = true
     /// Résumé complet affiché par-dessus la fiche.
     @State private var showsFullSummary = false
 
@@ -50,10 +47,6 @@ struct DetailView: View {
         }
         .ignoresSafeArea(edges: .top)
         .task { detail.load(app: app) }
-        .task(id: meta.displayLogo) {
-            guard let url = meta.displayLogo else { return }
-            logoReadable = await LogoCheck.shared.isReadable(url, nonLatinOrigin: meta.nonLatinOrigin)
-        }
         // Bande-annonce muette après quelques secondes ; coupée dès qu'on lance la lecture.
         .task(id: trailerCandidate) {
             trailerURL = nil
@@ -95,8 +88,10 @@ struct DetailView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.bottom, 60)
             }
-            // Série : les rangées s'arrêtent au panneau des épisodes.
-            .scrollClipDisabled(!detail.isSeries)
+            // Série : les rangées s'arrêtent au panneau des épisodes. À gauche, le halo et
+            // l'agrandissement du premier élément débordent librement.
+            .scrollClipDisabled()
+            .mask(Rectangle().padding(.vertical, -400).padding(.leading, -240).padding(.trailing, detail.isSeries ? 0 : -400))
             // De retour sur les boutons, le haut de la fiche (logo) redevient visible.
             .onChange(of: playFocused || focusedAction != nil) { _, onButtons in
                 guard onButtons else { return }
@@ -116,57 +111,38 @@ struct DetailView: View {
         }
     }
 
-    // MARK: Fond : l'image du contenu teinte tout l'écran
+    // MARK: Fond : l'image du contenu éclaire tout l'écran
 
     private var backdrop: some View {
-        ZStack {
-            RemoteImage(url: meta.background ?? meta.poster, maxPixel: 1920,
-                        placeholder: { Color.clear }, onLoaded: { ambient.update(from: $0) })
-                .backdropFill()
-            TrailerBackdrop(url: trailerURL)
-                .backdropFill()
-            LinearGradient(colors: [Theme.backgroundDeep.opacity(0.8), ambient.tint.opacity(0.35), .clear],
-                           startPoint: .leading, endPoint: .trailing)
-            LinearGradient(stops: [.init(color: .clear, location: 0.35),
-                                   .init(color: Theme.backgroundDeep.opacity(0.85), location: 1)],
-                           startPoint: .top, endPoint: .bottom)
-        }
-        .ignoresSafeArea()
+        BillboardBackdrop(meta: meta, trailerURL: trailerURL)
     }
 
     // MARK: En-tête
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 20) {
-            if let logo = meta.displayLogo, logoReadable {
-                RemoteImage(url: logo, maxPixel: 900, contentMode: .fit) {
-                    Text(meta.name).font(.heroTitle).foregroundStyle(Theme.textPrimary)
-                }
-                .frame(maxWidth: 680, maxHeight: 170, alignment: .bottomLeading)
-            } else {
-                Text(meta.name.isEmpty ? "…" : meta.name)
-                    .font(.heroTitle).foregroundStyle(Theme.textPrimary).lineLimit(2)
-                    .minimumScaleFactor(0.6)
-                    .shadow(color: .black.opacity(0.4), radius: 10)
-            }
+            TitleLogo(title: meta.name.isEmpty ? "…" : meta.name, url: meta.displayLogo, nonLatinOrigin: meta.nonLatinOrigin,
+                      maxWidth: detail.isSeries ? 680 : 780, maxHeight: 240, font: .heroTitle)
+                .padding(.bottom, 12)
             if let original = meta.originalName {
                 // Titre d'origine, en petit, quand le titre affiché a été rendu lisible.
                 Text(original).font(.manrope(24, .semibold)).foregroundStyle(Theme.textTertiary).lineLimit(1)
             }
-            InfoLine(meta: meta, reviews: detail.reviews)
+            FactsRow(meta: meta, reviews: detail.reviews, genres: 2)
             if detail.state == .loading && meta.description == nil {
                 ShimmerBlock().frame(width: 860, height: 100)
             } else if let description = meta.description {
                 summary(description)
             }
-            actions.padding(.top, 6)
+            actions.padding(.top, 16)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.leading, Theme.horizontalMargin)
         // Côté droit : le panneau (série) ou l'image ; marge réduite pour que les boutons
         // ne soient pas tronqués (constaté sur les captures : « Reprendre S02… »).
         .padding(.trailing, 20)
-        .padding(.top, 100)
+        // Le titre commence sous les visages : l'image respire au-dessus.
+        .padding(.top, 236)
         .focusGroup()
     }
 
@@ -201,6 +177,12 @@ struct DetailView: View {
         return .person(PersonRef(name: person.name, role: person.role, fromIMDb: meta.id))
     }
 
+    /// « reste 1 h 52 » (durée du lecteur, sinon celle de la fiche), à défaut la position.
+    private func resumeLabel(_ position: TimeInterval) -> String {
+        let known = detail.libraryItem.map { TimeInterval($0.state.duration) / 1000 } ?? 0
+        return FactLine.remaining(position: position, runtime: known > 0 ? known : meta.runtimeSeconds) ?? TimeFormat.clock(position)
+    }
+
     private var playLabel: String {
         if let video = detail.targetVideo {
             let code = video.episodeCode ?? video.title
@@ -217,10 +199,11 @@ struct DetailView: View {
                     NavigationLink(value: Route.sources(sourcesRoute(videoID: videoID, video: detail.targetVideo,
                                                                      start: detail.resumePosition))) {
                         Label {
-                            if let resume = detail.resumePosition {
-                                Text("\(playLabel) · \(TimeFormat.clock(resume))")
-                            } else {
+                            HStack(spacing: 12) {
                                 Text(playLabel)
+                                if let resume = detail.resumePosition {
+                                    Text("· \(resumeLabel(resume))").font(.manrope(24, .bold)).opacity(0.6)
+                                }
                             }
                         } icon: { Image(systemName: "play.fill") }
                     }
@@ -230,7 +213,7 @@ struct DetailView: View {
                     .accessibilityIdentifier("detail.play")
 
                     if detail.resumePosition != nil {
-                        // Bouton rond (légende au focus) : le libellé « Reprendre S02E03 · 18:20 »
+                        // Boutons ronds (légende au focus) : « Reprendre S02E03 · reste 32 min »
                         // garde ainsi toute sa place.
                         NavigationLink(value: Route.sources(sourcesRoute(videoID: videoID, video: detail.targetVideo, start: nil))) {
                             Image(systemName: "arrow.counterclockwise")
@@ -246,40 +229,35 @@ struct DetailView: View {
                         trailerURL = nil
                         TrailerPresenter.present(trailer, title: meta.name, app: app)
                     } label: {
-                        Label("Bande-annonce", systemImage: "film")
+                        Image(systemName: "film")
                     }
-                    .buttonStyle(PillButtonStyle())
+                    .buttonStyle(CircleButtonStyle())
                     .focused($focusedAction, equals: .trailer)
+                    .accessibilityLabel(Text(caption(for: .trailer)))
                     .accessibilityIdentifier("detail.trailer")
                 }
 
-                // « Ma liste » et « Vu » regroupés dans une même capsule.
-                HStack(spacing: 6) {
+                Button {
+                    detail.toggleLibrary(app: app)
+                } label: {
+                    Image(systemName: detail.isInLibrary ? "checkmark" : "plus")
+                }
+                .buttonStyle(CircleButtonStyle())
+                .focused($focusedAction, equals: .library)
+                .accessibilityLabel(Text(caption(for: .library)))
+                .accessibilityIdentifier("detail.library")
+
+                if !detail.isSeries {
+                    let watched = detail.libraryItem?.isWatched ?? false
                     Button {
-                        detail.toggleLibrary(app: app)
+                        detail.setWatched(!watched, video: nil, app: app)
                     } label: {
-                        Image(systemName: detail.isInLibrary ? "checkmark" : "plus")
+                        Image(systemName: watched ? "eye.fill" : "eye")
                     }
                     .buttonStyle(CircleButtonStyle())
-                    .focused($focusedAction, equals: .library)
-                    .accessibilityLabel(Text(caption(for: .library)))
-                    .accessibilityIdentifier("detail.library")
-
-                    if !detail.isSeries {
-                        let watched = detail.libraryItem?.isWatched ?? false
-                        Button {
-                            detail.setWatched(!watched, video: nil, app: app)
-                        } label: {
-                            Image(systemName: watched ? "eye.fill" : "eye")
-                        }
-                        .buttonStyle(CircleButtonStyle())
-                        .focused($focusedAction, equals: .watched)
-                        .accessibilityLabel(Text(caption(for: .watched)))
-                    }
+                    .focused($focusedAction, equals: .watched)
+                    .accessibilityLabel(Text(caption(for: .watched)))
                 }
-                .padding(6)
-                .background(Capsule().fill(Color.white.opacity(0.08)))
-                .overlay(Capsule().strokeBorder(Theme.stroke, lineWidth: 1))
             }
             // Légende du bouton rond qui a le focus (hauteur réservée : rien ne bouge).
             Text(focusedAction.map(caption(for:)) ?? " ")
@@ -293,7 +271,7 @@ struct DetailView: View {
     private func caption(for action: SecondaryAction) -> String {
         switch action {
         case .trailer:
-            return " "   // le bouton porte déjà son nom
+            return "Bande-annonce"
         case .restart:
             return "Reprendre depuis le début"
         case .library:
@@ -443,7 +421,7 @@ struct EpisodeRow: View {
                         .lineLimit(2)
                     if let overview = video.overview {
                         Text(overview)
-                            .font(.system(size: 18))
+                            .font(.manrope(18, .medium))
                             .foregroundStyle(Theme.textSecondary)
                             .lineLimit(focused ? 4 : 2)
                     }
@@ -452,7 +430,7 @@ struct EpisodeRow: View {
                         if !video.isReleased() { Badge(text: "À venir", tint: Theme.textPrimary) }
                         if let released = video.released {
                             Text(released.formatted(date: .abbreviated, time: .omitted))
-                                .font(.system(size: 17)).foregroundStyle(Theme.textTertiary)
+                                .font(.manrope(17, .semibold)).foregroundStyle(Theme.textTertiary)
                         }
                     }
                 }

@@ -90,7 +90,7 @@ struct SearchView: View {
                 }
                 ForEach(model.groups) { group in
                     ShelfRow(title: group.ref.typeLabel, subtitle: "\(group.ref.title) · \(group.ref.addon.manifest.name)",
-                             items: app.visibleTitles(group.items)) { meta in
+                             items: app.visibleTitles(group.items), cardSize: Theme.Poster.captionedSize) { meta in
                         MetaPosterLink(meta: meta)
                     }
                 }
@@ -118,7 +118,7 @@ private struct PeopleRow: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 Label(person.name, systemImage: "person.crop.circle").font(.manrope(24, .bold)).lineLimit(1)
                                 if let description = person.description {
-                                    Text(description.capitalizedFirst).font(.system(size: 19)).lineLimit(1).opacity(0.75)
+                                    Text(description.capitalizedFirst).font(.manrope(19, .semibold)).lineLimit(1).opacity(0.75)
                                 }
                             }
                             .frame(width: 420, alignment: .leading)

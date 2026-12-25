@@ -92,7 +92,7 @@ struct DiscoverView: View {
             if kind == .recent {
                 recentGrid
             } else if let row {
-                CatalogGrid(row: row, columnCount: 6) { meta in focused = meta }
+                CatalogGrid(row: row) { meta in focused = meta }
             } else if app.isBootstrapped {
                 MessageView(systemImage: "square.grid.2x2", title: "Aucun catalogue à explorer",
                             message: "Le catalogue Cinemeta n'est pas disponible. Vérifiez vos addons dans Réglages.")
@@ -154,8 +154,7 @@ struct DiscoverView: View {
         let titles = app.visibleTitles(recentTitles.titles)
         VStack(alignment: .leading, spacing: 40) {
             if !titles.isEmpty {
-                LazyVGrid(columns: Array(repeating: GridItem(.fixed(Theme.Poster.width), spacing: 48), count: 6),
-                          alignment: .leading, spacing: 60) {
+                LazyVGrid(columns: Theme.Poster.gridColumns, alignment: .leading, spacing: 60) {
                     ForEach(titles) { meta in
                         MetaPosterLink(meta: meta, onFocus: { focused = $0 })
                             .onAppear {
@@ -223,11 +222,7 @@ struct DiscoverView: View {
 struct CatalogGrid: View {
     @Environment(AppModel.self) private var model
     let row: CatalogRowModel
-    var columnCount = 6
-    var leading: CGFloat = Theme.horizontalMargin
-    var trailing: CGFloat = Theme.horizontalMargin
     var onFocus: ((MetaItem) -> Void)?
-    private var columns: [GridItem] { Array(repeating: GridItem(.fixed(Theme.Poster.width), spacing: 48), count: columnCount) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -235,13 +230,13 @@ struct CatalogGrid: View {
                 MessageView(systemImage: "wifi.exclamationmark", title: "Catalogue indisponible", message: error,
                             actionTitle: "Réessayer") { row.reload(genre: row.genre) }
             } else if row.items.isEmpty && row.isLoading {
-                LazyVGrid(columns: columns, spacing: 60) {
+                LazyVGrid(columns: Theme.Poster.gridColumns, alignment: .leading, spacing: 60) {
                     ForEach(0..<12, id: \.self) { _ in ShimmerBlock().frame(width: Theme.Poster.width, height: Theme.Poster.height) }
                 }
             } else if row.items.isEmpty {
                 MessageView(systemImage: "tray", title: "Catalogue vide")
             } else {
-                LazyVGrid(columns: columns, alignment: .leading, spacing: 60) {
+                LazyVGrid(columns: Theme.Poster.gridColumns, alignment: .leading, spacing: 60) {
                     ForEach(model.visibleTitles(row.items)) { meta in
                         MetaPosterLink(meta: meta, onFocus: onFocus)
                             .onAppear {
@@ -254,8 +249,7 @@ struct CatalogGrid: View {
                 if row.isLoading { ProgressView().frame(maxWidth: .infinity) }
             }
         }
-        .padding(.leading, leading)
-        .padding(.trailing, trailing)
+        .padding(.horizontal, Theme.horizontalMargin)
         .focusGroup()
     }
 }

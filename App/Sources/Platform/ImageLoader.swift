@@ -178,10 +178,12 @@ struct CrossfadeImage: View {
                 return
             }
             guard url != currentURL else { return }
-            guard let image = await ImageLoader.shared.image(for: url, maxPixel: maxPixel), !Task.isCancelled else { return }
+            let image = await ImageLoader.shared.image(for: url, maxPixel: maxPixel)
+            guard !Task.isCancelled else { return }
+            // Image introuvable : garder celle du titre précédent serait trompeur.
             current = image
             currentURL = url
-            onLoaded?(image)
+            if let image { onLoaded?(image) }
         }
     }
 }

@@ -24,3 +24,11 @@ public enum FactLine {
         return duration(runtime - position).map { "reste \($0)" }
     }
 }
+
+extension FactLine {
+    /// Note affichable : « 7.4 » → « 7,4 » ; ignore les valeurs vides, nulles ou hors échelle.
+    public static func score(_ raw: String?) -> String? {
+        guard let raw = raw?.trimmingCharacters(in: .whitespaces), let value = Double(raw), value > 0, value <= 10 else { return nil }
+        return String(format: "%.1f", value).replacingOccurrences(of: ".", with: ",")
+    }
+}

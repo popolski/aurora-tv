@@ -1,11 +1,10 @@
 import SwiftUI
 import LanterneCore
 
-/// Carte paysage 16:9 (image de fond + logo ou titre incrusté), coins arrondis,
-/// anneau blanc au focus. Signale son focus pour alimenter le bandeau.
+/// Carte paysage 16:9 : image de fond, logo ou titre, progression. Signale son focus pour
+/// alimenter le bandeau.
 struct BackdropCard: View {
-    static let width: CGFloat = 380
-    static var height: CGFloat { width * 9 / 16 }
+    static let size = CGSize(width: 400, height: 225)
 
     let title: String
     /// Image de fond (préférée) ; à défaut, `fallbackURL` (affiche) est recadrée.
@@ -15,11 +14,11 @@ struct BackdropCard: View {
     /// Film d'origine en écriture non latine : un logo sans texte reconnu est écarté.
     var nonLatinOrigin = false
     var subtitle: String?
+    /// Précision longue (« S02E03 · Aujourd'hui ») : sous le titre plutôt qu'à sa droite.
+    var stacksSubtitle = false
     var progress: Double?
     /// Film probablement encore à l'affiche : pastille discrète en haut à droite.
     var inCinema = false
-    /// Note IMDb (« 7.4 ») : pastille en haut à gauche.
-    var rating: String?
     /// Étiquette en haut à droite (« Nouvel épisode »).
     var badge: String?
     var route: Route?
@@ -29,98 +28,108 @@ struct BackdropCard: View {
     var onFocus: (() -> Void)?
 
     @FocusState private var focused: Bool
-    /// Le logo est-il lisible (vérifié par la reconnaissance de texte) ? Optimiste au départ.
-    @State private var logoReadable = true
+    @State private var glow = CardGlow()
 
     var body: some View {
         Group {
             if let route {
-                NavigationLink(value: route) { artwork }.buttonStyle(GlassCardButtonStyle())
+                NavigationLink(value: route) { artwork }.buttonStyle(GlassCardButtonStyle(glow: glow.color))
             } else {
-                Button { action?() } label: { artwork }.buttonStyle(GlassCardButtonStyle())
+                Button { action?() } label: { artwork }.buttonStyle(GlassCardButtonStyle(glow: glow.color))
             }
         }
         .focused($focused)
         .onChange(of: focused) { _, isFocused in
+            glow.focusChanged(isFocused)
             if isFocused { onFocus?() }
         }
         .titleActions(resuming ?? route?.title, inProgress: resuming != nil)
-        .accessibilityLabel(Text(title))
-        .task(id: logoURL) {
-            guard let logoURL else { return }
-            let readable = await LogoCheck.shared.isReadable(logoURL, nonLatinOrigin: nonLatinOrigin)
-            if readable != logoReadable { logoReadable = readable }
-        }
+        .accessibilityLabel(Text([title, subtitle].compactMap { $0 }.joined(separator: ", ")))
     }
 
     private var artwork: some View {
         ZStack(alignment: .bottomLeading) {
-            RemoteImage(url: imageURL ?? fallbackURL, maxPixel: 760) {
+            RemoteImage(url: imageURL ?? fallbackURL, maxPixel: 800, placeholder: {
                 ZStack {
                     LinearGradient(colors: [Color.white.opacity(0.16), Color.white.opacity(0.05)],
                                    startPoint: .topLeading, endPoint: .bottomTrailing)
                     Image(systemName: "film").font(.system(size: 40)).foregroundStyle(Theme.textTertiary)
                 }
-            }
-            .frame(width: Self.width, height: Self.height)
+            }, onLoaded: { glow.received($0) })
+            .frame(width: Self.size.width, height: Self.size.height)
             .clipped()
 
-            LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom)
+            LinearGradient(stops: [.init(color: .clear, location: 0.42), .init(color: .black.opacity(0.24), location: 0.6),
+                                   .init(color: .black.opacity(0.76), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
 
-            VStack(alignment: .leading, spacing: 4) {
-                if let logoURL, logoReadable {
-                    RemoteImage(url: logoURL, maxPixel: 500, contentMode: .fit) {
-                        Text(title).font(.manrope(26, .heavy)).foregroundStyle(.white).lineLimit(2)
-                    }
-                    .frame(maxWidth: 220, maxHeight: 60, alignment: .bottomLeading)
-                } else {
-                    Text(title)
-                        .font(.manrope(26, .heavy))
-                        .foregroundStyle(.white)
-                        .lineLimit(2)
-                        .shadow(color: .black.opacity(0.6), radius: 4)
-                }
-                if let subtitle {
-                    Text(subtitle).font(.manrope(18, .bold)).foregroundStyle(Theme.textSecondary).lineLimit(1)
-                }
-            }
-            .padding(.horizontal, 22)
-            .padding(.bottom, progress == nil ? 18 : 30)
-
-            if let badge {
-                Badge(text: badge, tint: Theme.accent, announced: false)
-                    .padding(12)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-            } else if inCinema {
-                CinemaBadge()
-                    .padding(12)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-            }
-            if let note = RatingBadge.display(rating) {
-                RatingBadge(rating: note)
-                    .padding(12)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
-
-            if let progress, progress > 0 {
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color.white.opacity(0.3))
-                        Capsule().fill(Color.white).frame(width: max(6, geo.size.width * min(progress, 1)))
-                    }
-                }
-                .frame(height: 6)
+            caption
                 .padding(.horizontal, 22)
-                .padding(.bottom, 16)
-                .frame(maxHeight: .infinity, alignment: .bottom)
+                .padding(.bottom, 24)
+
+            CardBadge(text: badge, inCinema: inCinema)
+            if let progress, progress > 0 { EdgeProgress(value: progress) }
+        }
+        .frame(width: Self.size.width, height: Self.size.height)
+    }
+
+    @ViewBuilder private var caption: some View {
+        let label = subtitle.map { Text($0).font(.manrope(19, .bold)).foregroundStyle(Color.white.opacity(0.88)).lineLimit(1) }
+        if stacksSubtitle {
+            VStack(alignment: .leading, spacing: 8) {
+                logo(width: 260, height: 54)
+                label
+            }
+        } else {
+            HStack(alignment: .bottom, spacing: 12) {
+                logo(width: subtitle == nil ? 260 : 196, height: 60)
+                Spacer(minLength: 0)
+                label?.fixedSize()
             }
         }
-        .frame(width: Self.width, height: Self.height)
+    }
+
+    private func logo(width: CGFloat, height: CGFloat) -> some View {
+        TitleLogo(title: title, url: logoURL, nonLatinOrigin: nonLatinOrigin, maxWidth: width, maxHeight: height, font: .manrope(25, .heavy))
     }
 }
 
-/// Fond plein écran de l'accueil : image du titre mis en avant ; sa couleur
-/// dominante teinte toute l'interface (« Aurore »).
+/// Étiquette d'une carte, en haut à droite : « Nouvel épisode », « Playlist »… ou « au cinéma ».
+struct CardBadge: View {
+    let text: String?
+    let inCinema: Bool
+
+    var body: some View {
+        Group {
+            if let text {
+                Badge(text: text, tint: Theme.accent, announced: false)
+            } else if inCinema {
+                CinemaBadge()
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+    }
+}
+
+/// Progression sur toute la largeur du bord inférieur d'une carte (coins coupés par la carte).
+struct EdgeProgress: View {
+    let value: Double
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Color.white.opacity(0.26)
+                Theme.accent.frame(width: max(8, geo.size.width * min(max(value, 0), 1)))
+            }
+        }
+        .frame(height: 6)
+        .frame(maxHeight: .infinity, alignment: .bottom)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Fond plein écran : image du titre mis en avant ; ses couleurs éclairent toute l'interface.
 struct BillboardBackdrop: View {
     @Environment(Ambient.self) private var ambient
     let meta: MetaItem?
@@ -129,6 +138,7 @@ struct BillboardBackdrop: View {
 
     var body: some View {
         ZStack {
+            Theme.backgroundDeep
             // Même vue d'image d'un titre à l'autre : fondu enchaîné, sans trou ni saut.
             CrossfadeImage(url: meta?.background ?? meta?.poster, maxPixel: 1920, duration: 0.6,
                            onLoaded: { ambient.update(from: $0) })
@@ -136,91 +146,45 @@ struct BillboardBackdrop: View {
                 .backdropFill()
             TrailerBackdrop(url: trailerURL, onPlayingChange: onTrailerPlaying)
                 .backdropFill()
-            // Voile teinté : lisibilité du texte à gauche et des rangées en bas.
-            LinearGradient(colors: [Theme.backgroundDeep.opacity(0.85), ambient.tint.opacity(0.35), .clear],
-                           startPoint: .leading, endPoint: .trailing)
-            LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .clear, location: 0.4),
-                                   .init(color: Theme.backgroundDeep.opacity(0.75), location: 0.7),
-                                   .init(color: Theme.backgroundDeep.opacity(0.92), location: 1)],
-                           startPoint: .top, endPoint: .bottom)
+            AuroraVeil()
         }
         .ignoresSafeArea()
     }
 }
 
-/// Informations du bandeau (non focalisables) : logo ou titre, puces, résumé.
+/// Informations du bandeau (non focalisables) : logo ou titre, ligne d'informations, résumé.
 struct BillboardInfo: View {
     let meta: MetaItem?
     /// Bande-annonce en cours : le résumé s'efface pour laisser voir l'image.
     var dimmed = false
-    /// Version réduite (pages Films et Séries) : sans la nature du titre, logo plus petit,
-    /// résumé sur deux lignes, pour laisser la place à la grille.
+    /// Version réduite (Films, Séries, Ma liste) : logo plus petit, résumé sur deux lignes, pour
+    /// laisser la place à la grille.
     var compact = false
-    @State private var unreadableLogos: Set<URL> = []
 
-    /// Logo affiché : aucun s'il a été jugé illisible (écriture d'origine).
-    private var logo: URL? {
-        guard let url = meta?.displayLogo, !unreadableLogos.contains(url) else { return nil }
-        return url
-    }
-
-    /// Gabarit fixe (logo/titre, puces, résumé sur 3 lignes réservées) : le bloc
-    /// ne change jamais de hauteur d'un titre à l'autre, donc rien ne saute.
+    /// Gabarit fixe (logo ou titre, informations, lignes de résumé réservées) : le bloc ne change
+    /// jamais de hauteur d'un titre à l'autre, donc rien ne saute.
     var body: some View {
-        VStack(alignment: .leading, spacing: compact ? 14 : 18) {
-            // Nature du titre, discrète, au-dessus du logo.
-            if !compact {
-                Text(kindLabel)
-                    .font(.manrope(17, .heavy))
-                    .tracking(3)
-                    .foregroundStyle(Theme.accent)
-                    .opacity(meta == nil ? 0 : 1)
-            }
-            ZStack(alignment: .bottomLeading) {
-                if logo == nil, let name = meta?.name {
-                    Text(name)
-                        .font(compact ? .manrope(68, .heavy) : .heroTitle)
-                        .foregroundStyle(Theme.textPrimary)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.5)
-                        .shadow(color: .black.opacity(0.4), radius: 10)
-                        .transition(.opacity)
-                }
-                CrossfadeImage(url: logo, maxPixel: 900, contentMode: .fit, alignment: .bottomLeading, duration: 0.35)
-            }
-            .frame(width: compact ? 600 : 760, height: compact ? 110 : 170, alignment: .bottomLeading)
-
+        VStack(alignment: .leading, spacing: compact ? 14 : 20) {
+            TitleLogo(title: meta?.name ?? "", url: meta?.displayLogo, nonLatinOrigin: meta?.nonLatinOrigin ?? false,
+                      maxWidth: compact ? 560 : 640, maxHeight: compact ? 126 : 212,
+                      font: compact ? .manrope(60, .heavy) : .manrope(88, .heavy))
             ZStack(alignment: .leading) {
-                if let meta { MetaChips(meta: meta) }
+                if let meta { FactsRow(meta: meta, genres: compact ? 2 : 1, showsKind: !compact) }
             }
-            .frame(height: 46, alignment: .leading)
+            .frame(height: 34, alignment: .leading)
 
             Text(meta?.description ?? " ")
-                .font(.bodyLarge)
+                .font(.manrope(26, .medium))
                 .foregroundStyle(Theme.textSecondary)
                 .lineLimit(compact ? 2 : 3, reservesSpace: true)
-                .frame(width: compact ? 1100 : 920, alignment: .topLeading)
+                .frame(width: compact ? 1040 : 880, alignment: .topLeading)
+                .shadow(color: .black.opacity(0.35), radius: 6)
                 .contentTransition(.opacity)
                 .opacity(dimmed ? 0 : 1)
                 .animation(.easeInOut(duration: 0.8), value: dimmed)
         }
         .animation(.easeInOut(duration: 0.35), value: meta?.id)
         .frame(maxWidth: .infinity, alignment: .bottomLeading)
-        .task(id: meta?.displayLogo) {
-            guard let meta, let url = meta.displayLogo else { return }
-            let readable = await LogoCheck.shared.isReadable(url, nonLatinOrigin: meta.nonLatinOrigin)
-            if !readable { unreadableLogos.insert(url) }
-        }
-    }
-}
-
-extension BillboardInfo {
-    var kindLabel: String {
-        switch meta?.type {
-        case ContentType.series: "SÉRIE"
-        case ContentType.movie: "FILM"
-        default: " "
-        }
     }
 }
 
@@ -239,49 +203,5 @@ struct RotationDots: View {
         }
         .animation(.easeInOut(duration: 0.3), value: index)
         .accessibilityHidden(true)
-    }
-}
-
-/// Puces d'information : type · année · genres · durée · note. Seulement ce qui existe.
-struct MetaChips: View {
-    let meta: MetaItem
-
-    private var items: [String] {
-        var out: [String] = [meta.type == ContentType.series ? "Série" : (meta.type == ContentType.movie ? "Film" : ContentTypeLabel.label(for: meta.type))]
-        if let year = meta.displayYear { out.append(year) }
-        out += meta.genres.prefix(2).map(Localize.genre)
-        if let runtime = meta.runtimeLabel { out.append(runtime) }
-        return out
-    }
-
-    var body: some View {
-        HStack(spacing: 10) {
-            ForEach(items, id: \.self) { Chip(text: $0) }
-            if let note = RatingBadge.display(meta.imdbRating) { ImdbScoreBox(rating: note) }
-            if let cinema = meta.cinemaLabel { Chip(text: cinema, systemImage: "popcorn", tint: Theme.accent) }
-        }
-        .foregroundStyle(Theme.textPrimary)
-    }
-}
-
-/// Note IMDb encadrée : « 7,4 » puis le logo IMDb (jaune).
-struct ImdbScoreBox: View {
-    let rating: String
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text(rating).font(.manrope(22, .heavy)).foregroundStyle(.white).monospacedDigit()
-            Text("IMDb")
-                .font(.system(size: 14, weight: .black))
-                .foregroundStyle(.black)
-                .padding(.horizontal, 5).padding(.vertical, 2)
-                .background(RoundedRectangle(cornerRadius: 4).fill(Color(red: 0.96, green: 0.77, blue: 0.09)))
-        }
-        .padding(.horizontal, 12).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color(red: 0.96, green: 0.77, blue: 0.09).opacity(0.12)))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(red: 0.96, green: 0.77, blue: 0.09).opacity(0.7), lineWidth: 1.5))
-        // Taille propre : sinon la rangée de puces la comprimait et le logo devenait « IM… ».
-        .fixedSize()
-        .accessibilityLabel(Text("Note IMDb \(rating)"))
     }
 }

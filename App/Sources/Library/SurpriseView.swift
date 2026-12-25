@@ -19,7 +19,7 @@ struct SurpriseView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            backdrop
+            BillboardBackdrop(meta: pick)
             VStack(alignment: .leading, spacing: 28) {
                 Text("Je ne sais pas quoi regarder").font(.screenTitle).foregroundStyle(Theme.textPrimary)
                 filters
@@ -34,18 +34,6 @@ struct SurpriseView: View {
         .onDisappear { drawTask?.cancel() }
         .onChange(of: kind) { _, _ in draw(reset: true) }
         .onChange(of: duration) { _, _ in draw(reset: true) }
-    }
-
-    private var backdrop: some View {
-        ZStack {
-            RemoteImage(url: pick?.background ?? pick?.poster, maxPixel: 1920, placeholder: { Color.clear })
-                .backdropFill()
-                .animation(.easeInOut(duration: 0.5), value: pick?.id)
-            LinearGradient(colors: [Theme.backgroundDeep.opacity(0.92), Theme.backgroundDeep.opacity(0.55), .clear],
-                           startPoint: .leading, endPoint: .trailing)
-            LinearGradient(colors: [.clear, Theme.backgroundDeep.opacity(0.8)], startPoint: .center, endPoint: .bottom)
-        }
-        .ignoresSafeArea()
     }
 
     private var filters: some View {
@@ -83,8 +71,9 @@ struct SurpriseView: View {
         case .found:
             if let pick {
                 VStack(alignment: .leading, spacing: 20) {
-                    Text(pick.name).font(.heroTitle).foregroundStyle(Theme.textPrimary).lineLimit(2).minimumScaleFactor(0.6)
-                    MetaChips(meta: pick)
+                    TitleLogo(title: pick.name, url: pick.displayLogo, nonLatinOrigin: pick.nonLatinOrigin, maxWidth: 700, maxHeight: 220,
+                              font: .heroTitle)
+                    FactsRow(meta: pick, genres: 2, showsKind: true)
                     if let description = pick.description {
                         Text(description).font(.bodyLarge).foregroundStyle(Theme.textSecondary).lineLimit(4)
                             .frame(maxWidth: 1000, alignment: .leading)

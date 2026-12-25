@@ -93,11 +93,14 @@ struct LaunchView: View {
                 .blur(radius: meta.background == nil ? 40 : 0)
                 .backdropFill()
                 .ignoresSafeArea()
-            LinearGradient(colors: [Theme.backgroundDeep.opacity(0.25), Theme.backgroundDeep.opacity(0.92)],
+            LinearGradient(stops: [.init(color: Theme.backgroundDeep.opacity(0.1), location: 0),
+                                   .init(color: Theme.backgroundDeep.opacity(0.35), location: 0.4),
+                                   .init(color: Theme.backgroundDeep.opacity(0.95), location: 1)],
                            startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
             VStack(alignment: .leading, spacing: 26) {
-                Text(meta.name).font(.heroTitle).foregroundStyle(Theme.textPrimary).lineLimit(2).minimumScaleFactor(0.5)
+                TitleLogo(title: meta.name, url: meta.displayLogo, nonLatinOrigin: meta.nonLatinOrigin, maxWidth: 780, maxHeight: 240,
+                          font: .heroTitle)
                 if let episode {
                     Text(episode).font(.sectionTitle).foregroundStyle(Theme.textSecondary).lineLimit(1)
                 }

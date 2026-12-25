@@ -103,6 +103,12 @@ struct FactLineTests {
         #expect(FactLine.facts(MetaItem(id: "x", type: "movie", name: "Primetime"), genres: 2).isEmpty)
     }
 
+    @Test func scores() {
+        #expect(FactLine.score("7.4") == "7,4")
+        #expect(FactLine.score(" 8 ") == "8,0")
+        for raw in [nil, "", "0", "0.0", "N/A", "11", "-1", "nan"] { #expect(FactLine.score(raw) == nil, "\(raw ?? "nil")") }
+    }
+
     @Test func remainingTime() {
         #expect(FactLine.remaining(position: 3100, runtime: 164 * 60) == "reste 1 h 52")
         #expect(FactLine.remaining(position: 3100, runtime: nil) == nil)

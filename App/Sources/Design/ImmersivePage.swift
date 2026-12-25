@@ -30,9 +30,9 @@ struct ImmersivePage<Header: View, Content: View>: View {
                     .padding(.horizontal, Theme.horizontalMargin)
                     .focusGroup()
                 BillboardInfo(meta: shown, compact: true)
-                    .frame(height: 262, alignment: .bottomLeading)
+                    .frame(height: 266, alignment: .bottomLeading)
                     .padding(.horizontal, Theme.horizontalMargin)
-                    .padding(.top, 20)
+                    .padding(.top, 18)
                 ScrollView(.vertical) {
                     content
                         .padding(.top, 34)
@@ -40,11 +40,7 @@ struct ImmersivePage<Header: View, Content: View>: View {
                 }
                 // Les rangées qui remontent s'effacent en fondu sous le résumé ; la grille va
                 // jusqu'au bas de l'écran.
-                .mask(
-                    LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.07),
-                                           .init(color: .black, location: 0.9), .init(color: .clear, location: 1)],
-                                   startPoint: .top, endPoint: .bottom)
-                )
+                .edgeFade(top: 0.07, bottom: 0.1)
                 .ignoresSafeArea(edges: .bottom)
             }
             .padding(.top, 40)
@@ -91,7 +87,6 @@ struct SegmentBar<Choice: Identifiable & Equatable>: View {
         .background(
             Capsule().fill(.ultraThinMaterial)
                 .overlay(Capsule().fill(Theme.backgroundDeep.opacity(0.3)))
-                .overlay(Capsule().strokeBorder(Theme.stroke, lineWidth: 1))
         )
     }
 }
