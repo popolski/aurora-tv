@@ -8,42 +8,31 @@ struct DiagnosticsView: View {
     @State private var footprint: Int = 0
 
     var body: some View {
-        List {
-            Section {
+        SettingsPage(title: "Diagnostics") {
+            SettingsGroup(title: "Tester le lecteur", help: "Clips embarqués de 20 s : horodatage et mire mobile (l'image doit bouger), flash blanc en haut à droite synchronisé avec un bip chaque seconde (synchronisation audio/vidéo). Ouvrez Informations (▼) pendant la lecture pour voir les jalons de démarrage.") {
                 ForEach(LocalTestMedia.all) { media in
-                    Button {
-                        play(media)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(media.title)
-                            Text(media.detail).font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    .accessibilityIdentifier("test.\(media.id)")
+                    SettingsAction(title: media.title, detail: media.detail) { play(media) }
+                        .accessibilityIdentifier("test.\(media.id)")
                 }
-            } header: {
-                Text("Tester le lecteur")
-            } footer: {
-                Text("Clips embarqués de 20 s : horodatage et mire mobile (l'image doit bouger), flash blanc en haut à droite synchronisé avec un bip chaque seconde (synchronisation audio/vidéo). Ouvrez Informations (▼) pendant la lecture pour voir les jalons de démarrage.")
             }
 
-            Section {
-                NavigationLink("Afficher les journaux") { LogsView() }
-                TextField("http://192.168.1.10:8765/logs", text: $sendURL)
-                    .textContentType(.URL)
-                    .autocorrectionDisabled()
-                Button("Envoyer les journaux à cette adresse") { send() }
+            SettingsGroup(title: "Journaux", help: "Les journaux sont expurgés (jetons, mots de passe, clés d'addons). L'envoi fait un POST texte vers l'adresse saisie, par exemple le récepteur fourni dans scripts/log-receiver.py sur votre NAS.") {
+                SettingsLink(title: "Afficher les journaux") { LogsView() }
+                SettingsField(title: "Adresse d'envoi") {
+                    TextField("http://192.168.1.10:8765/logs", text: $sendURL)
+                        .textContentType(.URL)
+                        .autocorrectionDisabled()
+                }
+                SettingsAction(title: "Envoyer les journaux à cette adresse") { send() }
                     .disabled(sendURL.isEmpty)
-                if let sendResult { Text(sendResult).foregroundStyle(.secondary) }
-            } header: {
-                Text("Journaux")
-            } footer: {
-                Text("Les journaux sont expurgés (jetons, mots de passe, clés d'addons). L'envoi fait un POST texte vers l'adresse saisie, par exemple le récepteur fourni dans scripts/log-receiver.py sur votre NAS.")
+                if let sendResult { SettingsNote(text: sendResult) }
             }
 
-            Section("Stockage") {
-                InfoRow(label: "Réglages et progression (persistant)", value: ByteCountFormatter.string(fromByteCount: Int64(footprint), countStyle: .file))
-                Button("Vider les caches (images, réponses d'addons)") {
+            SettingsGroup(title: "Stockage") {
+                SettingsInfo(title: "Réglages et progression (persistant)",
+                             value: ByteCountFormatter.string(fromByteCount: Int64(footprint), countStyle: .file))
+                SettingsAction(title: "Vider les caches (images, réponses d'addons)",
+                               help: "Images et réponses d'addons sont téléchargées à nouveau. Vos réglages et votre progression ne changent pas.") {
                     Task {
                         await ImageLoader.shared.clear()
                         await app.addonClient.clearCache()
@@ -53,33 +42,28 @@ struct DiagnosticsView: View {
             }
 
             #if os(tvOS)
-            Section {
+            SettingsGroup(title: "Top Shelf (carrousel de l'écran d'accueil)", help: "Le carrousel reçoit l'adresse du NAS par un groupe d'apps partagé. Si aucun groupe n'apparaît, l'installation ne l'a pas attribué et le carrousel reste sans bande-annonce.") {
                 let groups = SharedContainer.provisionedGroups()
-                GroupsRow(label: "Groupes d'apps (app)", values: groups.app).focusable()
-                GroupsRow(label: "Groupes d'apps (carrousel)", values: groups.extension).focusable()
+                GroupsRow(label: "Groupes d'apps (app)", values: groups.app)
+                GroupsRow(label: "Groupes d'apps (carrousel)", values: groups.extension)
                 GroupsRow(label: "Groupe partagé utilisé",
-                          values: SharedContainer.commonGroup(app: groups.app, extension: groups.extension).map { [$0] } ?? []).focusable()
+                          values: SharedContainer.commonGroup(app: groups.app, extension: groups.extension).map { [$0] } ?? [])
                 if let status = TopShelfStatus.load(from: SharedContainer.defaults()) {
-                    InfoRow(label: "Dernière mise à jour", value: status.date.formatted(date: .abbreviated, time: .shortened)).focusable()
-                    InfoRow(label: "Étape atteinte", value: status.phase ?? "terminé").focusable()
-                    InfoRow(label: "Films · bandes-annonces · titres", value: "\(status.items) · \(status.trailers) · \(status.titledImages ?? 0)").focusable()
-                    InfoRow(label: "Adresse du NAS reçue", value: status.serverKnown ? "oui" : "non").focusable()
+                    SettingsInfo(title: "Dernière mise à jour", value: status.date.formatted(date: .abbreviated, time: .shortened), selectable: true)
+                    SettingsInfo(title: "Étape atteinte", value: status.phase ?? "terminé", selectable: true)
+                    SettingsInfo(title: "Films · bandes-annonces · titres", value: "\(status.items) · \(status.trailers) · \(status.titledImages ?? 0)", selectable: true)
+                    SettingsInfo(title: "Adresse du NAS reçue", value: status.serverKnown ? "oui" : "non", selectable: true)
                 } else {
-                    InfoRow(label: "Compte rendu du carrousel", value: "aucun (groupe non partagé, ou pas encore rafraîchi)").focusable()
+                    SettingsInfo(title: "Compte rendu du carrousel", value: "aucun (groupe non partagé, ou pas encore rafraîchi)", selectable: true)
                 }
-            } header: {
-                Text("Top Shelf (carrousel de l'écran d'accueil)")
-            } footer: {
-                Text("Le carrousel reçoit l'adresse du NAS par un groupe d'apps partagé. Si aucun groupe n'apparaît, l'installation ne l'a pas attribué et le carrousel reste sans bande-annonce.")
             }
             #endif
 
-            Section("Version") {
-                InfoRow(label: "Application", value: AppInfo.versionString)
-                InfoRow(label: "Moteur de lecture", value: app.settings.playback.engine.label)
+            SettingsGroup(title: "Version") {
+                SettingsInfo(title: "Application", value: AppInfo.versionString, selectable: true)
+                SettingsInfo(title: "Moteur de lecture", value: app.settings.playback.engine.label, selectable: true)
             }
         }
-        .navigationTitle("Diagnostics")
         .onAppear {
             footprint = (app.defaults as? UserDefaultsStore)?.approximateFootprint() ?? 0
         }
@@ -153,8 +137,10 @@ struct LogsView: View {
                     .buttonStyle(RowButtonStyle())
                 }
             }
-            .padding(Theme.horizontalMargin)
+            .padding(.horizontal, Theme.horizontalMargin)
+            .padding(.vertical, 40)
         }
+        .screenBackground()
         .onAppear { reload() }
     }
 
@@ -178,12 +164,16 @@ private struct GroupsRow: View {
     let values: [String]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(label)
-            Text(values.isEmpty ? "aucun" : values.joined(separator: "\n"))
-                .font(.system(size: 22, design: .monospaced))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+        Button {} label: {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(label).font(.manrope(26, .bold))
+                Text(values.isEmpty ? "aucun" : values.joined(separator: "\n"))
+                    .font(.system(size: 20, design: .monospaced))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .opacity(0.7)
+            }
         }
+        .buttonStyle(ListRowButtonStyle())
+        .settingsHelp(label)
     }
 }

@@ -191,6 +191,51 @@ struct RowButtonStyle: ButtonStyle {
     }
 }
 
+/// Ligne d'une liste (Réglages, pistes du lecteur) : transparente au repos, blanche au focus.
+struct ListRowButtonStyle: ButtonStyle {
+    /// Bouton étroit (monter, descendre, retirer) au bout d'une ligne.
+    var isIcon = false
+    var destructive = false
+    /// Ligne plus basse (panneau du lecteur).
+    var compact = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        RowBody(configuration: configuration, isIcon: isIcon, destructive: destructive, compact: compact)
+    }
+
+    private struct RowBody: View {
+        let configuration: ButtonStyleConfiguration
+        let isIcon: Bool
+        let destructive: Bool
+        let compact: Bool
+        @Environment(\.isFocused) private var isFocused
+        @Environment(\.isEnabled) private var isEnabled
+
+        private var color: Color {
+            if destructive { return isFocused ? Color(red: 0.72, green: 0.1, blue: 0.1) : Theme.danger }
+            return isFocused ? Theme.onFocus : Theme.textPrimary
+        }
+
+        var body: some View {
+            configuration.label
+                .font(.manrope(compact ? 24 : 26, .bold))
+                .padding(.horizontal, isIcon ? 0 : (compact ? 24 : 34))
+                .padding(.vertical, isIcon ? 0 : (compact ? 12 : 18))
+                .frame(minWidth: isIcon ? 78 : nil, maxWidth: isIcon ? 78 : .infinity, minHeight: compact ? 62 : 82,
+                       alignment: isIcon ? .center : .leading)
+                .foregroundStyle(color)
+                .background(RoundedRectangle(cornerRadius: compact ? 20 : 26, style: .continuous)
+                    .fill(isFocused ? Theme.focus : Color.white.opacity(configuration.isPressed ? 0.12 : 0)))
+                .contentShape(Rectangle())
+                .opacity(isEnabled ? 1 : 0.4)
+                .scaleEffect(isFocused ? (isIcon ? 1.06 : 1.02) : 1)
+                .shadow(color: .black.opacity(isFocused ? 0.4 : 0), radius: 22, y: 10)
+                .animation(.easeOut(duration: 0.16), value: isFocused)
+                .zIndex(isFocused ? 1 : 0)
+        }
+    }
+}
+
 /// Carte image focalisable. Au focus : liseré fin, agrandissement et halo de la couleur de l'image ;
 /// les autres cartes sont légèrement assombries.
 struct GlassCardButtonStyle: ButtonStyle {

@@ -7,28 +7,23 @@ struct AccountView: View {
     @State private var confirmLogout = false
 
     var body: some View {
-        List {
+        SettingsPage(title: "Compte Stremio") {
             if let session = app.session {
-                Section {
-                    InfoRow(label: "Compte", value: session.user.email.isEmpty ? "Connecté" : session.user.email)
-                    InfoRow(label: "Synchronisation", value: syncText)
-                    Button("Synchroniser maintenant") { Task { await app.account.syncAll() } }
+                SettingsGroup(help: "Addons et bibliothèque sont synchronisés avec votre compte. La progression locale est conservée hors connexion et envoyée dès que possible.") {
+                    SettingsInfo(title: "Compte", value: session.user.email.isEmpty ? "Connecté" : session.user.email)
+                    SettingsInfo(title: "Synchronisation", value: syncText)
+                    SettingsAction(title: "Synchroniser maintenant") { Task { await app.account.syncAll() } }
                         .disabled(app.syncState == .syncing)
-                    Button("Se déconnecter", role: .destructive) { confirmLogout = true }
-                } footer: {
-                    Text("Addons et bibliothèque sont synchronisés avec votre compte. La progression locale est conservée hors connexion et envoyée dès que possible.")
+                    SettingsAction(title: "Se déconnecter", destructive: true) { confirmLogout = true }
                 }
             } else {
-                Section {
-                    NavigationLink("Se connecter avec un code (recommandé)") { LinkLoginView() }
+                SettingsGroup(help: "Sans compte, Aurora fonctionne avec les addons officiels (Cinemeta, OpenSubtitles) et une bibliothèque locale. La connexion utilise l'API non officielle de Stremio, susceptible d'évoluer.") {
+                    SettingsLink(title: "Se connecter avec un code (recommandé)") { LinkLoginView() }
                         .accessibilityIdentifier("account.link")
-                    NavigationLink("Se connecter avec e-mail et mot de passe") { EmailLoginView() }
-                } footer: {
-                    Text("Sans compte, Aurora fonctionne avec les addons officiels (Cinemeta, OpenSubtitles) et une bibliothèque locale. La connexion utilise l'API non officielle de Stremio, susceptible d'évoluer.")
+                    SettingsLink(title: "Se connecter avec e-mail et mot de passe") { EmailLoginView() }
                 }
             }
         }
-        .navigationTitle("Compte Stremio")
         .confirmationDialog("Se déconnecter ?", isPresented: $confirmLogout) {
             Button("Se déconnecter et conserver les données locales") {
                 Task { await app.account.logout(eraseLocalData: false) }
@@ -65,7 +60,7 @@ struct LinkLoginView: View {
                 Text("Connexion par code").font(.screenTitle)
                 if let code {
                     Text("1. Sur votre téléphone ou ordinateur, ouvrez :").font(.meta).foregroundStyle(Theme.textSecondary)
-                    Text(code.link).font(.system(size: 30, weight: .semibold)).foregroundStyle(Theme.accent)
+                    Text(code.link).font(.manrope(30, .bold)).foregroundStyle(Theme.accent)
                     Text("2. Connectez-vous à Stremio et validez le code :").font(.meta).foregroundStyle(Theme.textSecondary)
                     Text(code.code).font(.system(size: 72, weight: .heavy, design: .monospaced)).foregroundStyle(.white)
                     HStack(spacing: 14) {
@@ -88,7 +83,9 @@ struct LinkLoginView: View {
                     .background(RoundedRectangle(cornerRadius: 24).fill(.white))
             }
         }
-        .padding(Theme.horizontalMargin)
+        .padding(.horizontal, Theme.horizontalMargin)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .screenBackground()
         .task(id: attempt) { await run() }
     }
 
@@ -134,25 +131,23 @@ struct EmailLoginView: View {
     @State private var error: String?
 
     var body: some View {
-        List {
-            Section {
-                TextField("Adresse e-mail", text: $email)
-                    .textContentType(.username)
-                    .keyboardType(.emailAddress)
-                    .autocorrectionDisabled()
-                SecureField("Mot de passe", text: $password)
-                    .textContentType(.password)
-                Button(busy ? "Connexion…" : "Se connecter") { login() }
-                    .disabled(busy || email.isEmpty || password.isEmpty)
-            } footer: {
-                if let error {
-                    Text(error).foregroundStyle(Theme.danger)
-                } else {
-                    Text("Le mot de passe n'est jamais enregistré : seul le jeton de session renvoyé par Stremio est conservé, dans le trousseau.")
+        SettingsPage(title: "Connexion") {
+            SettingsGroup(help: "Le mot de passe n'est jamais enregistré : seul le jeton de session renvoyé par Stremio est conservé, dans le trousseau.") {
+                SettingsField(title: "Adresse e-mail") {
+                    TextField("Adresse e-mail", text: $email)
+                        .textContentType(.username)
+                        .keyboardType(.emailAddress)
+                        .autocorrectionDisabled()
                 }
+                SettingsField(title: "Mot de passe") {
+                    SecureField("Mot de passe", text: $password)
+                        .textContentType(.password)
+                }
+                SettingsAction(title: busy ? "Connexion…" : "Se connecter") { login() }
+                    .disabled(busy || email.isEmpty || password.isEmpty)
+                if let error { SettingsNote(text: error, isError: true) }
             }
         }
-        .navigationTitle("Connexion")
     }
 
     private func login() {

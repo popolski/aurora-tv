@@ -11,29 +11,21 @@ struct BackupSettingsView: View {
     @State private var pendingRestore: SettingsBackup?
 
     var body: some View {
-        List {
-            Section {
-                Button(busy ? "Envoi en cours…" : "Sauvegarder les réglages sur le NAS") { Task { await save() } }
+        SettingsPage(title: "Sauvegarde") {
+            SettingsGroup(title: "Service du NAS : \(app.settings.trailers.server?.absoluteString ?? "non configuré")",
+                          help: app.settings.trailers.server == nil
+                              ? "Indiquez d'abord l'adresse du service du NAS dans Réglages › Bandes-annonces : la sauvegarde y est déposée."
+                              : "Sont sauvegardés : lecteur, langues et sous-titres, sources, accueil, bandes-annonces et carrousel. Ne le sont pas : le compte Stremio, les addons et la bibliothèque, qui reviennent en se connectant au compte. Les 10 dernières sauvegardes sont gardées sur le NAS.") {
+                SettingsAction(title: busy ? "Envoi en cours…" : "Sauvegarder les réglages sur le NAS") { Task { await save() } }
                     .disabled(busy || app.settings.trailers.server == nil)
-                Button("Restaurer la dernière sauvegarde…") { Task { await prepareRestore() } }
+                SettingsAction(title: "Restaurer la dernière sauvegarde…") { Task { await prepareRestore() } }
                     .disabled(busy || app.settings.trailers.server == nil)
-                if let latest {
-                    InfoRow(label: "Dernière sauvegarde",
-                            value: "\(latest.createdAt.formatted(date: .abbreviated, time: .shortened)) · \(latest.device)")
-                        .focusable()
-                }
-                if let message {
-                    Text(message).foregroundStyle(.secondary)
-                }
-            } header: {
-                Text("Service du NAS : \(app.settings.trailers.server?.absoluteString ?? "non configuré")")
-            } footer: {
-                Text(app.settings.trailers.server == nil
-                     ? "Indiquez d'abord l'adresse du service du NAS dans Réglages › Bandes-annonces : la sauvegarde y est déposée."
-                     : "Sont sauvegardés : lecteur, langues et sous-titres, sources, accueil, bandes-annonces et carrousel. Ne le sont pas : le compte Stremio, les addons et la bibliothèque, qui reviennent en se connectant au compte. Les 10 dernières sauvegardes sont gardées sur le NAS.")
+                SettingsInfo(title: "Dernière sauvegarde",
+                             value: latest.map { "\($0.createdAt.formatted(date: .abbreviated, time: .shortened)) · \($0.device)" } ?? "aucune",
+                             selectable: true)
+                if let message { SettingsNote(text: message) }
             }
         }
-        .navigationTitle("Sauvegarde")
         .task { await refreshLatest() }
         .confirmationDialog(restoreTitle, isPresented: Binding(get: { pendingRestore != nil },
                                                                set: { if !$0 { pendingRestore = nil } })) {

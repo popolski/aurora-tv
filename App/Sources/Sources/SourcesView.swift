@@ -107,7 +107,7 @@ struct SourcesView: View {
                     }
                     Text(chipText(status)).lineLimit(1)
                 }
-                .font(.system(size: 21, weight: .medium))
+                .font(.manrope(20, .semibold))
                 .foregroundStyle(Theme.textSecondary)
                 .padding(.horizontal, 14).padding(.vertical, 8)
                 .background(Capsule().fill(Theme.surface))
@@ -197,16 +197,16 @@ struct SourceRow: View {
                         .font(.manrope(22, .semibold)).foregroundStyle(Theme.textSecondary).lineLimit(1)
                 }
                 if let small {
-                    Text(small).font(.system(size: 18)).foregroundStyle(Theme.textTertiary)
+                    Text(small).font(.manrope(18, .medium)).foregroundStyle(Theme.textTertiary)
                         .lineLimit(source.headline == nil ? 2 : 1).truncationMode(.middle)
                 }
             }
             Spacer(minLength: 20)
             VStack(alignment: .trailing, spacing: 8) {
-                Text(source.addonName).font(.system(size: 21, weight: .medium)).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                Text(source.addonName).font(.manrope(21, .bold)).foregroundStyle(Theme.textSecondary).lineLimit(1)
                 if let debrid = t.debrid {
                     Label(debrid.label, systemImage: "bolt.fill")
-                        .font(.system(size: 19, weight: .bold))
+                        .font(.manrope(19, .heavy))
                         .foregroundStyle(t.debridCached ? Theme.success : Theme.textSecondary)
                         .lineLimit(1)
                 }
@@ -225,14 +225,14 @@ struct SourceRow: View {
         switch source.playability {
         case .direct(let p):
             Label(p.fit.label, systemImage: p.fit == .native ? "checkmark.seal" : "cpu")
-                .font(.system(size: 19, weight: .semibold))
+                .font(.manrope(19, .bold))
                 .foregroundStyle(p.fit >= .needsFFmpeg ? Theme.success : Theme.textTertiary)
         case .viaStreamingServer:
             Label("Serveur de streaming", systemImage: "server.rack")
-                .font(.system(size: 19, weight: .semibold)).foregroundStyle(Theme.textSecondary)
+                .font(.manrope(19, .bold)).foregroundStyle(Theme.textSecondary)
         case .unsupported:
             Label("Non lisible", systemImage: "nosign")
-                .font(.system(size: 19, weight: .semibold)).foregroundStyle(Theme.danger)
+                .font(.manrope(19, .bold)).foregroundStyle(Theme.danger)
         }
     }
 }

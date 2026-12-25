@@ -6,106 +6,50 @@ struct SettingsView: View {
 
     var body: some View {
         @Bindable var app = app
-        List {
-            Section {
-                NavigationLink {
-                    DiagnosticsView()
-                } label: {
-                    SettingsRow(icon: "play.tv", title: "Tester le lecteur", value: "Clips de test, journaux")
-                }
-                .accessibilityIdentifier("settings.diagnostics")
-            } footer: {
-                Text("À faire en premier sur une nouvelle installation : vérifie l'image, le son, la synchronisation et les sous-titres sans dépendre d'aucun addon.")
+        SettingsPage(title: "Réglages") {
+            SettingsGroup {
+                SettingsLink(icon: "play.tv", title: "Tester le lecteur", value: "Clips de test, journaux",
+                             help: "À faire en premier sur une nouvelle installation : vérifie l'image, le son, la synchronisation et les sous-titres sans dépendre d'aucun addon.") { DiagnosticsView() }
+                    .accessibilityIdentifier("settings.diagnostics")
             }
-            Section("Compte et contenus") {
-                NavigationLink {
-                    AccountView()
-                } label: {
-                    SettingsRow(icon: "person.crop.circle", title: "Compte Stremio",
-                                value: app.session.map { $0.user.email.isEmpty ? "Connecté" : $0.user.email } ?? "Non connecté")
-                }
-                .accessibilityIdentifier("settings.account")
-                NavigationLink {
-                    AddonsView()
-                } label: {
-                    SettingsRow(icon: "puzzlepiece.extension", title: "Addons", value: "\(app.installedAddons.count) actif(s)")
-                }
-                NavigationLink {
-                    HomeSettingsView()
-                } label: {
-                    SettingsRow(icon: "house", title: "Accueil", value: "Catalogues affichés")
-                }
+            SettingsGroup(title: "Compte et contenus") {
+                SettingsLink(icon: "person.crop.circle", title: "Compte Stremio",
+                             value: app.session.map { $0.user.email.isEmpty ? "Connecté" : $0.user.email } ?? "Non connecté",
+                             help: "Synchronise vos addons, votre bibliothèque et votre progression.") { AccountView() }
+                    .accessibilityIdentifier("settings.account")
+                SettingsLink(icon: "puzzlepiece.extension", title: "Addons", value: "\(app.installedAddons.count) actif(s)",
+                             help: "Activez, réordonnez ou ajoutez vos addons. Ils fournissent les catalogues, les fiches et les sources.") { AddonsView() }
+                SettingsLink(icon: "house", title: "Accueil", value: "Catalogues affichés",
+                             help: "Catalogues de l'accueil et leur ordre, bandeau, films déjà vus.") { HomeSettingsView() }
             }
-            Section("Lecture") {
-                NavigationLink { PlaybackSettingsView() } label: {
-                    SettingsRow(icon: "play.rectangle", title: "Lecteur", value: app.settings.playback.engine.label)
-                }
-                NavigationLink { LanguageSettingsView() } label: {
-                    SettingsRow(icon: "captions.bubble", title: "Langues et sous-titres",
-                                value: "\(LanguageCode.displayName(app.settings.languages.preferredAudio)) · \(app.settings.languages.subtitleMode.label)")
-                }
-                NavigationLink { SourceSettingsView() } label: {
-                    SettingsRow(icon: "list.bullet.rectangle", title: "Sources", value: app.settings.sources.sortMode.label)
-                }
-                NavigationLink { TrailerSettingsView() } label: {
-                    SettingsRow(icon: "film.stack", title: "Bandes-annonces",
-                                value: app.settings.trailers.server == nil ? "Désactivées" : "Service du NAS")
-                }
-                .accessibilityIdentifier("settings.trailers")
+            SettingsGroup(title: "Lecture") {
+                SettingsLink(icon: "play.rectangle", title: "Lecteur", value: app.settings.playback.engine.label,
+                             help: "Moteur de lecture, adaptation de l'écran, sauts, épisode suivant, passage de l'intro.") { PlaybackSettingsView() }
+                SettingsLink(icon: "captions.bubble", title: "Langues et sous-titres",
+                             value: "\(LanguageCode.displayName(app.settings.languages.preferredAudio)) · \(app.settings.languages.subtitleMode.label)",
+                             help: "Langue du son et des sous-titres, activation automatique, apparence.") { LanguageSettingsView() }
+                SettingsLink(icon: "list.bullet.rectangle", title: "Sources", value: app.settings.sources.sortMode.label,
+                             help: "Ordre des sources, filtres et lancement automatique.") { SourceSettingsView() }
+                SettingsLink(icon: "film.stack", title: "Bandes-annonces",
+                             value: app.settings.trailers.server == nil ? "Désactivées" : "Service du NAS",
+                             help: "Service du NAS qui prépare les bandes-annonces, et où les afficher.") { TrailerSettingsView() }
+                    .accessibilityIdentifier("settings.trailers")
             }
             if Platform.isTV {
-                Section {
-                    Picker("Carrousel de l'écran d'accueil", selection: $app.settings.topShelfSource) {
-                        ForEach(TopShelfSource.allCases) { Text($0.label).tag($0) }
-                    }
-                } header: {
-                    Text("Apple TV")
-                } footer: {
-                    Text("Ce qu'affiche le haut de l'écran d'accueil de l'Apple TV quand Aurora est dans la première rangée. Les bandes-annonces du NAS y sont lues dans tous les cas.")
+                SettingsGroup(title: "Apple TV") {
+                    SettingsChoice(title: "Carrousel de l'écran d'accueil", selection: $app.settings.topShelfSource,
+                                   options: TopShelfSource.allCases.map { ($0, $0.label) },
+                                   help: "Ce qu'affiche le haut de l'écran d'accueil de l'Apple TV quand Aurora est dans la première rangée. Les bandes-annonces du NAS y sont lues dans tous les cas.")
                 }
             }
-            Section("Assistance") {
-                NavigationLink { BackupSettingsView() } label: {
-                    SettingsRow(icon: "externaldrive.badge.icloud", title: "Sauvegarde", value: "Réglages sur le NAS")
-                }
-                NavigationLink { DiagnosticsView() } label: {
-                    SettingsRow(icon: "stethoscope", title: "Diagnostics", value: "Journaux, stockage, version")
-                }
-                NavigationLink { AboutView() } label: {
-                    SettingsRow(icon: "info.circle", title: "À propos", value: AppInfo.versionString)
-                }
+            SettingsGroup(title: "Assistance") {
+                SettingsLink(icon: "externaldrive.badge.icloud", title: "Sauvegarde", value: "Réglages sur le NAS",
+                             help: "Copie vos réglages sur le NAS, pour les retrouver après une réinstallation ou sur un autre appareil.") { BackupSettingsView() }
+                SettingsLink(icon: "stethoscope", title: "Diagnostics", value: "Journaux, stockage, version",
+                             help: "Clips de test, journaux, stockage et état du carrousel.") { DiagnosticsView() }
+                SettingsLink(icon: "info.circle", title: "À propos", value: AppInfo.versionString,
+                             help: "Version, moteur de lecture et licences.") { AboutView() }
             }
-        }
-        .navigationTitle("Réglages")
-    }
-}
-
-struct SettingsRow: View {
-    let icon: String
-    let title: String
-    var value: String?
-
-    var body: some View {
-        HStack(spacing: 22) {
-            Image(systemName: icon).frame(width: 44)
-            Text(title)
-            Spacer()
-            if let value { Text(value).foregroundStyle(.secondary).lineLimit(1) }
-        }
-    }
-}
-
-/// Ligne d'information non interactive : libellé à gauche, valeur à droite, sur une seule ligne.
-/// (`LabeledContent` s'affichait décalé d'une ligne dans les listes tvOS.)
-struct InfoRow: View {
-    let label: String
-    let value: String
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 30) {
-            Text(label)
-            Spacer(minLength: 20)
-            Text(value).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
         }
     }
 }
@@ -118,66 +62,51 @@ struct PlaybackSettingsView: View {
 
     var body: some View {
         @Bindable var app = app
-        List {
-            Section {
-                Picker("Moteur", selection: $app.settings.playback.engine) {
-                    ForEach(PlayerEngineChoice.allCases) { Text($0.label).tag($0) }
+        SettingsPage(title: "Lecteur") {
+            SettingsGroup(help: "Automatique : AetherEngine lit MKV, HEVC, HDR10/Dolby Vision, DTS/TrueHD et les sous-titres texte et image. Le lecteur système (AVPlayer) ne lit que HLS et MP4 ; il sert au diagnostic.") {
+                SettingsChoice(title: "Moteur", selection: $app.settings.playback.engine,
+                               options: PlayerEngineChoice.allCases.map { ($0, $0.label) })
+            }
+            SettingsGroup(title: "Écran", help: "Fréquence d'images et plage dynamique : activez aussi Réglages tvOS › Vidéo et audio › Adapter le contenu. N'activez l'option Dolby Vision que si votre téléviseur le prend réellement en charge.") {
+                SettingsToggle(title: "Adapter l'écran au contenu", isOn: $app.settings.playback.matchContent)
+                SettingsToggle(title: "Mon téléviseur affiche le Dolby Vision", isOn: $app.settings.playback.panelSupportsDolbyVision)
+            }
+            SettingsGroup(title: "Pendant la lecture") {
+                SettingsChoice(title: "Saut gauche/droite", selection: $app.settings.playback.skipInterval,
+                               options: [5.0, 10, 15, 30, 60].map { ($0, "\(Int($0)) s") },
+                               help: "Durée d'un saut avec les flèches gauche et droite de la télécommande.")
+                SettingsToggle(title: "Épisode suivant automatique", isOn: $app.settings.playback.autoPlayNextEpisode,
+                               help: "Enchaîne avec l'épisode suivant à la fin de l'épisode.")
+                SettingsChoice(title: "« Êtes-vous toujours là ? »", selection: $app.settings.playback.stillWatchingAfter,
+                               options: [(0, "Jamais")] + [2, 3, 4, 5].map { ($0, "Après \($0) épisodes") },
+                               help: "Demande une confirmation après plusieurs épisodes enchaînés sans toucher à la télécommande.")
+                SettingsChoice(title: "Encart « Épisode suivant »", selection: $app.settings.playback.nextEpisodeLeadTime,
+                               options: [30.0, 45, 60, 90, 120, 180].map { ($0, "\(Int($0)) s avant la fin") },
+                               help: "Moment où l'encart apparaît quand le début du générique n'est pas connu.")
+            }
+            SettingsGroup(title: "Son : mode nuit et dialogues", help: "Ces deux réglages sont ceux de l'Apple TV, appliqués à toutes les apps : Réglages de l'Apple TV › Vidéo et audio. « Réduire les sons forts » atténue les explosions et garde les voix audibles à faible volume ; « Améliorer les dialogues » fait ressortir les voix (selon la sortie audio). Le moteur de lecture d'Aurora ne permet pas de les reproduire lui-même.") {
+                SettingsInfo(title: "Mode nuit", value: "Réduire les sons forts", selectable: true)
+                SettingsInfo(title: "Dialogues plus clairs", value: "Améliorer les dialogues", selectable: true)
+            }
+            SettingsGroup(title: "Introductions", help: "Minutages communautaires de TheIntroDB (theintrodb.org) et, pour les animés de Kitsu, d'AniSkip, quand ils existent pour le film ou l'épisode. Ils peuvent être décalés selon la version du fichier : le bouton laisse le choix (OK pour passer, Menu pour regarder). Pour une série, l'encart « Épisode suivant » apparaît dès le début du générique s'il est connu.") {
+                SettingsToggle(title: "Bouton « Passer l'intro »", isOn: $app.settings.playback.skipButtons)
+                SettingsToggle(title: "Passer l'intro et le résumé automatiquement", isOn: $app.settings.playback.autoSkipIntro)
+            }
+            SettingsGroup(title: "Serveur de streaming (torrents) : \(app.settings.playback.streamingServerURL.isEmpty ? "aucun" : app.settings.playback.streamingServerURL)",
+                          help: "Saisissez l'adresse puis validez. Aurora ne lit pas les torrents elle-même. Les sources torrent ne sont lisibles que via un serveur de streaming Stremio que vous hébergez (par exemple un conteneur Docker sur votre NAS). Aurora ne fournit ni ne recommande aucun contenu.") {
+                SettingsField(title: "Adresse du serveur") {
+                    TextField("http://192.168.1.20:11470", text: $serverDraft)
+                        .textContentType(.URL)
+                        .onSubmit { app.settings.playback.streamingServerURL = serverDraft.trimmingCharacters(in: .whitespaces) }
                 }
-            } footer: {
-                Text("Automatique : AetherEngine lit MKV, HEVC, HDR10/Dolby Vision, DTS/TrueHD et les sous-titres texte et image. Le lecteur système (AVPlayer) ne lit que HLS et MP4 ; il sert au diagnostic.")
-            }
-            Section {
-                Toggle("Adapter l'écran au contenu", isOn: $app.settings.playback.matchContent)
-                Toggle("Mon téléviseur affiche le Dolby Vision", isOn: $app.settings.playback.panelSupportsDolbyVision)
-            } footer: {
-                Text("Fréquence d'images et plage dynamique : activez aussi Réglages tvOS › Vidéo et audio › Adapter le contenu. N'activez l'option Dolby Vision que si votre téléviseur le prend réellement en charge.")
-            }
-            Section {
-                Picker("Saut gauche/droite", selection: $app.settings.playback.skipInterval) {
-                    ForEach([5.0, 10, 15, 30, 60], id: \.self) { Text("\(Int($0)) s").tag($0) }
-                }
-                Toggle("Épisode suivant automatique", isOn: $app.settings.playback.autoPlayNextEpisode)
-                Picker("« Êtes-vous toujours là ? »", selection: $app.settings.playback.stillWatchingAfter) {
-                    Text("Jamais").tag(0)
-                    ForEach([2, 3, 4, 5], id: \.self) { Text("Après \($0) épisodes").tag($0) }
-                }
-                Picker("Encart « Épisode suivant »", selection: $app.settings.playback.nextEpisodeLeadTime) {
-                    ForEach([30.0, 45, 60, 90, 120, 180], id: \.self) { Text("\(Int($0)) s avant la fin").tag($0) }
-                }
-            }
-            Section {
-                InfoRow(label: "Mode nuit", value: "Réduire les sons forts")
-                    .focusable()
-                InfoRow(label: "Dialogues plus clairs", value: "Améliorer les dialogues")
-                    .focusable()
-            } header: {
-                Text("Son : mode nuit et dialogues")
-            } footer: {
-                Text("Ces deux réglages sont ceux de l'Apple TV, appliqués à toutes les apps : Réglages de l'Apple TV › Vidéo et audio. « Réduire les sons forts » atténue les explosions et garde les voix audibles à faible volume ; « Améliorer les dialogues » fait ressortir les voix (selon la sortie audio). Le moteur de lecture d'Aurora ne permet pas de les reproduire lui-même.")
-            }
-            Section {
-                Toggle("Bouton « Passer l'intro »", isOn: $app.settings.playback.skipButtons)
-                Toggle("Passer l'intro et le résumé automatiquement", isOn: $app.settings.playback.autoSkipIntro)
-            } footer: {
-                Text("Minutages communautaires de TheIntroDB (theintrodb.org) et, pour les animés de Kitsu, d'AniSkip, quand ils existent pour le film ou l'épisode. Ils peuvent être décalés selon la version du fichier : le bouton laisse le choix (OK pour passer, Menu pour regarder). Pour une série, l'encart « Épisode suivant » apparaît dès le début du générique s'il est connu.")
-            }
-            Section {
-                TextField("http://192.168.1.20:11470", text: $serverDraft)
-                    .textContentType(.URL)
-                    .onSubmit { app.settings.playback.streamingServerURL = serverDraft.trimmingCharacters(in: .whitespaces) }
                 if !app.settings.playback.streamingServerURL.isEmpty {
-                    Button("Retirer le serveur", role: .destructive) {
+                    SettingsAction(title: "Retirer le serveur", destructive: true) {
                         app.settings.playback.streamingServerURL = ""
                         serverDraft = ""
                     }
                 }
-            } header: {
-                Text("Serveur de streaming (torrents) : \(app.settings.playback.streamingServerURL.isEmpty ? "aucun" : app.settings.playback.streamingServerURL)")
-            } footer: {
-                Text("Saisissez l'adresse puis validez. Aurora ne lit pas les torrents elle-même. Les sources torrent ne sont lisibles que via un serveur de streaming Stremio que vous hébergez (par exemple un conteneur Docker sur votre NAS). Aurora ne fournit ni ne recommande aucun contenu.")
             }
         }
-        .navigationTitle("Lecteur")
         .onAppear { serverDraft = app.settings.playback.streamingServerURL }
     }
 }
@@ -192,39 +121,32 @@ struct TrailerSettingsView: View {
 
     var body: some View {
         @Bindable var app = app
-        List {
-            Section {
-                TextField("http://192.168.1.20:8787", text: $serverDraft)
-                    .textContentType(.URL)
-                    .onSubmit { save() }
+        SettingsPage(title: "Bandes-annonces") {
+            SettingsGroup(title: "Service aurora-trailers : \(app.settings.trailers.serverURL.isEmpty ? "aucun" : app.settings.trailers.serverURL)",
+                          help: "Les addons ne donnent que des liens YouTube, que l'Apple TV ne lit pas. Le service aurora-trailers, installé sur votre NAS (dossier trailer-server du projet), prépare les bandes-annonces et les sert sur le réseau local. Saisissez son adresse puis validez.") {
+                SettingsField(title: "Adresse du service") {
+                    TextField("http://192.168.1.20:8787", text: $serverDraft)
+                        .textContentType(.URL)
+                        .onSubmit { save() }
+                }
                 if app.settings.trailers.server != nil {
-                    Button(checking ? "Test en cours…" : "Tester la connexion") { check() }
+                    SettingsAction(title: checking ? "Test en cours…" : "Tester la connexion") { check() }
                         .disabled(checking)
-                    Button("Retirer le service", role: .destructive) {
+                    SettingsAction(title: "Retirer le service", destructive: true) {
                         app.settings.trailers.serverURL = ""
                         serverDraft = ""
                         checkResult = nil
                     }
                 }
-                if let checkResult {
-                    Text(checkResult).foregroundStyle(.secondary)
-                }
-            } header: {
-                Text("Service aurora-trailers : \(app.settings.trailers.serverURL.isEmpty ? "aucun" : app.settings.trailers.serverURL)")
-            } footer: {
-                Text("Les addons ne donnent que des liens YouTube, que l'Apple TV ne lit pas. Le service aurora-trailers, installé sur votre NAS (dossier trailer-server du projet), prépare les bandes-annonces et les sert sur le réseau local. Saisissez son adresse puis validez.")
+                if let checkResult { SettingsNote(text: checkResult) }
             }
-            Section {
-                Toggle("Sur les fiches", isOn: $app.settings.trailers.onDetail)
-                Toggle("Dans le bandeau de l'accueil", isOn: $app.settings.trailers.onHome)
-                Picker("Lancement après", selection: $app.settings.trailers.delay) {
-                    ForEach([2.0, 3, 5, 8], id: \.self) { Text("\(Int($0)) s").tag($0) }
-                }
-            } footer: {
-                Text("Toujours sans le son. L'image s'affiche d'abord ; la bande-annonce apparaît en fondu quand elle est prête. La première fois, le NAS met quelques secondes à la préparer.")
+            SettingsGroup(title: "Affichage", help: "Toujours sans le son. L'image s'affiche d'abord ; la bande-annonce apparaît en fondu quand elle est prête. La première fois, le NAS met quelques secondes à la préparer.") {
+                SettingsToggle(title: "Sur les fiches", isOn: $app.settings.trailers.onDetail)
+                SettingsToggle(title: "Dans le bandeau de l'accueil", isOn: $app.settings.trailers.onHome)
+                SettingsChoice(title: "Lancement après", selection: $app.settings.trailers.delay,
+                               options: [2.0, 3, 5, 8].map { ($0, "\(Int($0)) s") })
             }
         }
-        .navigationTitle("Bandes-annonces")
         .onAppear { serverDraft = app.settings.trailers.serverURL }
     }
 
@@ -250,45 +172,29 @@ struct TrailerSettingsView: View {
 
 struct LanguageSettingsView: View {
     @Environment(AppModel.self) private var app
-    private let languages = ["fr", "en", "es", "de", "it", "pt", "ja", "ko", "zh", "ru", "nl", "ar"]
+    private let languages: [(value: String, label: String)] = ["fr", "en", "es", "de", "it", "pt", "ja", "ko", "zh", "ru", "nl", "ar"]
+        .map { (value: $0, label: LanguageCode.displayName($0)) }
 
     var body: some View {
         @Bindable var app = app
-        List {
-            Section("Audio") {
-                Picker("Langue préférée", selection: $app.settings.languages.preferredAudio) {
-                    ForEach(languages, id: \.self) { Text(LanguageCode.displayName($0)).tag($0) }
-                }
-                Picker("Langue secondaire", selection: $app.settings.languages.secondaryAudio) {
-                    ForEach(languages, id: \.self) { Text(LanguageCode.displayName($0)).tag($0) }
-                }
+        SettingsPage(title: "Langues et sous-titres") {
+            SettingsGroup(title: "Audio", help: "Piste choisie au lancement ; vous pouvez en changer pendant la lecture.") {
+                SettingsChoice(title: "Langue préférée", selection: $app.settings.languages.preferredAudio, options: languages)
+                SettingsChoice(title: "Langue secondaire", selection: $app.settings.languages.secondaryAudio, options: languages)
             }
-            Section {
-                Picker("Langue des sous-titres", selection: $app.settings.languages.preferredSubtitle) {
-                    ForEach(languages, id: \.self) { Text(LanguageCode.displayName($0)).tag($0) }
-                }
-                Picker("Activation automatique", selection: $app.settings.languages.subtitleMode) {
-                    ForEach(SubtitleMode.allCases) { Text($0.label).tag($0) }
-                }
-            } header: {
-                Text("Sous-titres")
-            } footer: {
-                Text("« Si l'audio est en VO » : les sous-titres s'activent quand la piste audio retenue n'est pas dans la langue des sous-titres ; sinon seuls les sous-titres « forcés » sont affichés.")
+            SettingsGroup(title: "Sous-titres", help: "« Si l'audio est en VO » : les sous-titres s'activent quand la piste audio retenue n'est pas dans la langue des sous-titres ; sinon seuls les sous-titres « forcés » sont affichés.") {
+                SettingsChoice(title: "Langue des sous-titres", selection: $app.settings.languages.preferredSubtitle, options: languages)
+                SettingsChoice(title: "Activation automatique", selection: $app.settings.languages.subtitleMode,
+                               options: SubtitleMode.allCases.map { ($0, $0.label) })
             }
-            Section("Apparence") {
-                Picker("Taille", selection: $app.settings.languages.subtitleSize) {
-                    ForEach(SubtitleSize.allCases) { Text($0.label).tag($0) }
-                }
-                Picker("Position", selection: $app.settings.languages.subtitleVerticalOffset) {
-                    Text("Bas").tag(0.04)
-                    Text("Légèrement relevée").tag(0.06)
-                    Text("Relevée").tag(0.12)
-                    Text("Haute").tag(0.2)
-                }
-                Toggle("Fond sombre", isOn: $app.settings.languages.subtitleBackground)
+            SettingsGroup(title: "Apparence", help: "Pour les sous-titres en texte. Ceux en image (Blu-ray) gardent leur aspect d'origine.") {
+                SettingsChoice(title: "Taille", selection: $app.settings.languages.subtitleSize,
+                               options: SubtitleSize.allCases.map { ($0, $0.label) })
+                SettingsChoice(title: "Position", selection: $app.settings.languages.subtitleVerticalOffset,
+                               options: [(0.04, "Bas"), (0.06, "Légèrement relevée"), (0.12, "Relevée"), (0.2, "Haute")])
+                SettingsToggle(title: "Fond sombre", isOn: $app.settings.languages.subtitleBackground)
             }
         }
-        .navigationTitle("Langues et sous-titres")
     }
 }
 
@@ -299,28 +205,21 @@ struct SourceSettingsView: View {
 
     var body: some View {
         @Bindable var app = app
-        List {
-            Section("Tri") {
-                Picker("Ordre", selection: $app.settings.sources.sortMode) {
-                    ForEach(SourceSortMode.allCases) { Text($0.label).tag($0) }
-                }
-                Picker("Langue", selection: $app.settings.sources.language) {
-                    ForEach(SourceLanguagePreference.allCases) { Text($0.label).tag($0) }
-                }
-                Toggle("Privilégier les sources compatibles", isOn: $app.settings.sources.preferCompatible)
-                Toggle("Privilégier la source déjà utilisée", isOn: $app.settings.sources.preferPreviouslyUsed)
+        SettingsPage(title: "Sources") {
+            SettingsGroup(title: "Tri", help: "Ordre de la liste des sources, et choix de la source lancée automatiquement.") {
+                SettingsChoice(title: "Ordre", selection: $app.settings.sources.sortMode,
+                               options: SourceSortMode.allCases.map { ($0, $0.label) })
+                SettingsChoice(title: "Langue", selection: $app.settings.sources.language,
+                               options: SourceLanguagePreference.allCases.map { ($0, $0.label) })
+                SettingsToggle(title: "Privilégier les sources compatibles", isOn: $app.settings.sources.preferCompatible)
+                SettingsToggle(title: "Privilégier la source déjà utilisée", isOn: $app.settings.sources.preferPreviouslyUsed)
             }
-            Section {
-                Toggle("Masquer les CAM/TS", isOn: $app.settings.sources.hideCam)
-                Toggle("Masquer les sources non lisibles", isOn: $app.settings.sources.hideUnplayable)
-                Toggle("Lancer automatiquement la meilleure source", isOn: $app.settings.sources.autoPlay)
-            } header: {
-                Text("Filtres et automatisme")
-            } footer: {
-                Text("Résolution, codecs, HDR, langue et taille sont lus dans les noms fournis par les addons : ce sont des informations annoncées, non vérifiées. Les caractéristiques réelles sont affichées pendant la lecture (Informations).")
+            SettingsGroup(title: "Filtres et automatisme", help: "Résolution, codecs, HDR, langue et taille sont lus dans les noms fournis par les addons : ce sont des informations annoncées, non vérifiées. Les caractéristiques réelles sont affichées pendant la lecture (Informations).") {
+                SettingsToggle(title: "Masquer les CAM/TS", isOn: $app.settings.sources.hideCam)
+                SettingsToggle(title: "Masquer les sources non lisibles", isOn: $app.settings.sources.hideUnplayable)
+                SettingsToggle(title: "Lancer automatiquement la meilleure source", isOn: $app.settings.sources.autoPlay)
             }
         }
-        .navigationTitle("Sources")
     }
 }
 
@@ -340,43 +239,39 @@ struct HomeSettingsView: View {
 
     var body: some View {
         @Bindable var app = app
-        List {
-            Section {
-                Picker("Films déjà vus", selection: $app.settings.watchedTitles) {
-                    ForEach(WatchedTitlesDisplay.allCases) { Text($0.label).tag($0) }
-                }
-            } footer: {
-                Text("Dans les catalogues de l'accueil, de Films, de Séries et dans la recherche. « Continuer à regarder » et « Ma liste » ne changent pas.")
+        SettingsPage(title: "Accueil") {
+            SettingsGroup {
+                SettingsChoice(title: "Films déjà vus", selection: $app.settings.watchedTitles,
+                               options: WatchedTitlesDisplay.allCases.map { ($0, $0.label) },
+                               help: "Dans les catalogues de l'accueil, de Films, de Séries et dans la recherche. « Continuer à regarder » et « Ma liste » ne changent pas.")
+                SettingsToggle(title: "Le bandeau défile tout seul", isOn: $app.settings.homeBillboardRotation,
+                               help: "Quand vous ne touchez à rien, le bandeau du haut passe au titre suivant à la fin de l'extrait de bande-annonce (ou après 15 s sans bande-annonce). Il revient au titre sélectionné dès que vous bougez.")
             }
-            Section {
-                Toggle("Le bandeau défile tout seul", isOn: $app.settings.homeBillboardRotation)
-            } footer: {
-                Text("Quand vous ne touchez à rien, le bandeau du haut passe au titre suivant à la fin de l'extrait de bande-annonce (ou après 15 s sans bande-annonce). Il revient au titre sélectionné dès que vous bougez.")
-            }
-            Section {
+            SettingsGroup(title: "Catalogues", help: "Choisissez les catalogues de l'accueil et leur ordre.") {
                 ForEach(refs) { ref in
                     let hidden = app.settings.hiddenHomeCatalogs.contains(ref.id)
-                    HStack {
-                        Button {
-                            toggle(ref)
-                        } label: {
-                            HStack {
-                                Image(systemName: hidden ? "eye.slash" : "eye").foregroundStyle(hidden ? Color.secondary : Theme.accent)
-                                VStack(alignment: .leading) {
-                                    Text("\(ref.title) · \(ref.typeLabel)")
-                                    Text(ref.addon.manifest.name).font(.caption).foregroundStyle(.secondary)
-                                }
+                    let name = "\(ref.title) · \(ref.typeLabel)"
+                    HStack(spacing: 6) {
+                        Button { toggle(ref) } label: {
+                            SettingsRowLabel(icon: hidden ? "eye.slash" : "eye", title: name, detail: ref.addon.manifest.name) {
+                                SettingsValueText(text: hidden ? "Masqué" : "Affiché")
                             }
                         }
+                        .buttonStyle(ListRowButtonStyle())
+                        .settingsHelp(name)
                         Button { move(ref, by: -1) } label: { Image(systemName: "chevron.up") }
+                            .buttonStyle(ListRowButtonStyle(isIcon: true))
+                            .settingsHelp(name, "Monter ce catalogue sur l'accueil.")
+                            .accessibilityLabel(Text("Monter \(name)"))
                         Button { move(ref, by: 1) } label: { Image(systemName: "chevron.down") }
+                            .buttonStyle(ListRowButtonStyle(isIcon: true))
+                            .settingsHelp(name, "Descendre ce catalogue sur l'accueil.")
+                            .accessibilityLabel(Text("Descendre \(name)"))
                     }
+                    .focusGroup()
                 }
-            } footer: {
-                Text("Choisissez les catalogues de l'accueil et leur ordre.")
             }
         }
-        .navigationTitle("Accueil")
     }
 
     private func toggle(_ ref: CatalogRef) {
@@ -410,9 +305,11 @@ struct AboutView: View {
             }
             .font(.meta)
             .foregroundStyle(Theme.textSecondary)
-            .padding(Theme.horizontalMargin)
+            .frame(maxWidth: 1300, alignment: .leading)
+            .padding(.horizontal, Theme.horizontalMargin)
+            .padding(.vertical, 46)
             .focusable()
         }
-        .navigationTitle("À propos")
+        .screenBackground()
     }
 }

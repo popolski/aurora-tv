@@ -108,7 +108,7 @@ private struct ChromeView: View {
                 .frame(height: 260)
                 .overlay(alignment: .topLeading) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(session.title).font(.system(size: 44, weight: .bold)).foregroundStyle(.white).lineLimit(1)
+                        Text(session.title).font(.manrope(46, .heavy)).foregroundStyle(.white).lineLimit(1)
                         if let line = session.subtitleLine {
                             Text(line).font(.meta).foregroundStyle(Theme.textSecondary).lineLimit(1)
                         }
@@ -118,7 +118,7 @@ private struct ChromeView: View {
                 .overlay(alignment: .topTrailing) {
                     if let status = session.sleepTimerStatus {
                         Label(status, systemImage: "moon.zzz.fill")
-                            .font(.system(size: 24, weight: .semibold))
+                            .font(.manrope(23, .bold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 22).padding(.vertical, 12)
                             .background(Capsule().fill(.black.opacity(0.45)))
@@ -138,7 +138,8 @@ private struct ChromeView: View {
                             Text(TimeFormat.clock(session.displayedPosition))
                             Spacer()
                             if let rate = session.shuttleRate {
-                                Text("\(rate > 0 ? "▶▶" : "◀◀") ×\(Int(abs(rate))) · Relâchez pour reprendre la lecture")
+                                Image(systemName: rate > 0 ? "forward.fill" : "backward.fill").foregroundStyle(Theme.accent)
+                                Text("×\(Int(abs(rate))) · Relâchez pour reprendre la lecture")
                                     .foregroundStyle(Theme.accent)
                                     .contentTransition(.numericText())
                             } else if session.scrubTarget != nil {
@@ -146,7 +147,7 @@ private struct ChromeView: View {
                                                    : "Relâchez pour aller à \(TimeFormat.clock(session.displayedPosition))")
                                     .foregroundStyle(Theme.accent)
                             } else if Platform.isTV {
-                                Text("▼ Audio et sous-titres").foregroundStyle(Theme.textTertiary)
+                                Label("Audio et sous-titres", systemImage: "chevron.down").foregroundStyle(Theme.textTertiary)
                             }
                             Spacer()
                             if s.duration > 0 {
@@ -156,7 +157,7 @@ private struct ChromeView: View {
                                 Text("--:--")
                             }
                         }
-                        .font(.system(size: 26, weight: .semibold).monospacedDigit())
+                        .font(.manrope(26, .bold).monospacedDigit())
                         .foregroundStyle(.white)
                     }
                     .padding(.horizontal, 90).padding(.bottom, 60)
@@ -210,17 +211,17 @@ private struct StartingView: View {
                             .foregroundStyle(reached ? Theme.success : Theme.textTertiary)
                         Text(m.label).foregroundStyle(reached ? Theme.textSecondary : Theme.textTertiary)
                     }
-                    .font(.system(size: 22))
+                    .font(.manrope(22, .semibold))
                 }
             }
             if Platform.isTV {
-                Text("Menu pour annuler").font(.system(size: 20)).foregroundStyle(Theme.textTertiary)
+                Text("Menu pour annuler").font(.manrope(20, .semibold)).foregroundStyle(Theme.textTertiary)
             } else {
                 Button("Annuler") { session.close() }.buttonStyle(PillButtonStyle())
             }
         }
         .padding(50)
-        .background(RoundedRectangle(cornerRadius: 28).fill(.black.opacity(0.65)))
+        .background(RoundedRectangle(cornerRadius: 34, style: .continuous).fill(Theme.backgroundDeep.opacity(0.72)))
     }
 }
 
@@ -237,7 +238,7 @@ private struct ProblemCard: View {
             Text(title).font(.sectionTitle).foregroundStyle(.white)
             Text(message).font(.meta).foregroundStyle(Theme.textSecondary).multilineTextAlignment(.center).frame(maxWidth: 1000)
             Text("Moteur : \(session.engineName) · étape atteinte : \(session.milestones.highest?.label ?? "aucune")")
-                .font(.system(size: 20)).foregroundStyle(Theme.textTertiary)
+                .font(.manrope(20, .semibold)).foregroundStyle(Theme.textTertiary)
             HStack(spacing: 22) {
                 if showWait {
                     Button("Continuer quand même") { session.acknowledgeNoPicture() }.buttonStyle(PillButtonStyle())
@@ -256,7 +257,7 @@ private struct ProblemCard: View {
             .focusGroup()
         }
         .padding(60)
-        .background(RoundedRectangle(cornerRadius: 30).fill(.black.opacity(0.8)))
+        .background(RoundedRectangle(cornerRadius: 34, style: .continuous).fill(Theme.backgroundDeep.opacity(0.86)))
         .padding(80)
     }
 }
@@ -289,7 +290,7 @@ private struct EndCard: View {
             }
         }
         .padding(60)
-        .background(RoundedRectangle(cornerRadius: 30).fill(.black.opacity(0.8)))
+        .background(RoundedRectangle(cornerRadius: 34, style: .continuous).fill(Theme.backgroundDeep.opacity(0.86)))
     }
 }
 
@@ -372,7 +373,7 @@ private struct StillWatchingCard: View {
                 .focusGroup()
             }
             .padding(60)
-            .background(RoundedRectangle(cornerRadius: 30).fill(.black.opacity(0.8)))
+            .background(RoundedRectangle(cornerRadius: 34, style: .continuous).fill(Theme.backgroundDeep.opacity(0.86)))
         }
         .ignoresSafeArea()
         .onAppear { continueFocused = true }
@@ -435,9 +436,9 @@ private struct UpNextCard: View {
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
             VStack(alignment: .leading, spacing: 10) {
-                Text("Épisode suivant").font(.system(size: 22, weight: .semibold)).foregroundStyle(Theme.accent)
+                Text("Épisode suivant").font(.manrope(22, .heavy)).foregroundStyle(Theme.accent)
                 Text([next.episodeCode, next.title.isEmpty ? nil : next.title].compactMap { $0 }.joined(separator: " · "))
-                    .font(.system(size: 28, weight: .bold)).foregroundStyle(.white).lineLimit(2)
+                    .font(.manrope(29, .heavy)).foregroundStyle(.white).lineLimit(2)
                 HStack(spacing: 16) {
                     Button {
                         session.playNext()
@@ -457,7 +458,7 @@ private struct UpNextCard: View {
         .background(
             RoundedRectangle(cornerRadius: 26, style: .continuous)
                 .fill(.ultraThinMaterial)
-                .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color.black.opacity(0.45)))
+                .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Theme.backgroundDeep.opacity(0.5)))
         )
         .onAppear { playFocused = true }
     }
@@ -508,9 +509,9 @@ private struct PlayerPanel: View {
             .padding(50)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: 30, style: .continuous)
+                RoundedRectangle(cornerRadius: 34, style: .continuous)
                     .fill(.ultraThinMaterial)
-                    .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(Color.black.opacity(0.45)))
+                    .overlay(RoundedRectangle(cornerRadius: 34, style: .continuous).fill(Theme.backgroundDeep.opacity(0.5)))
             )
             .padding(.horizontal, 60)
             .padding(.bottom, 40)
@@ -569,7 +570,7 @@ private struct TracksPanel: View {
                     Button("+0,25 s") { session.adjustSubtitleDelay(by: 0.25) }.buttonStyle(PillButtonStyle())
                 }
                 if session.engine.rendersSubtitlesItself {
-                    Text("Non applicable avec le lecteur système.").font(.system(size: 19)).foregroundStyle(Theme.textTertiary)
+                    Text("Non applicable avec le lecteur système.").font(.manrope(19, .semibold)).foregroundStyle(Theme.textTertiary)
                 } else if session.canSyncSubtitles {
                     Button(action: openSync) {
                         Label("Choisir la réplique entendue…", systemImage: "text.bubble")
@@ -610,10 +611,10 @@ private struct SubtitleSyncPanel: View {
                         Button { session.applySubtitleSync(line) } label: {
                             HStack(alignment: .firstTextBaseline, spacing: 20) {
                                 Text(relative(line, window.now))
-                                    .font(.system(size: 20, weight: .semibold).monospacedDigit())
+                                    .font(.manrope(20, .bold).monospacedDigit())
                                     .foregroundStyle(line.id == current?.id ? Theme.accent : Theme.textTertiary)
                                     .frame(width: 150, alignment: .leading)
-                                Text(line.text).font(.system(size: 24, weight: .medium)).lineLimit(2)
+                                Text(line.text).font(.manrope(24, .semibold)).lineLimit(2)
                                 Spacer(minLength: 0)
                             }
                         }
@@ -676,13 +677,12 @@ private struct TrackButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 14) {
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(selected ? Theme.accent : Theme.textTertiary)
+                Image(systemName: "checkmark").opacity(selected ? 1 : 0).frame(width: 30)
                 Text(title).lineLimit(1)
             }
-            .font(.system(size: 24, weight: .medium))
         }
-        .buttonStyle(RowButtonStyle())
+        .buttonStyle(ListRowButtonStyle(compact: true))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -747,7 +747,7 @@ private struct InfoPanel: View {
             Text(label).foregroundStyle(Theme.textTertiary).frame(width: 280, alignment: .leading)
             Text(value ?? "—").foregroundStyle(.white).lineLimit(1)
         }
-        .font(.system(size: 21))
+        .font(.manrope(21, .semibold))
     }
 }
 

@@ -9,23 +9,22 @@ struct AddonsView: View {
     @State private var pendingRemoval: URL?
 
     var body: some View {
-        List {
-            Section {
-                TextField("https://…/manifest.json", text: $newURL)
-                    .textContentType(.URL)
-                    .autocorrectionDisabled()
-                    .onSubmit { install() }
-                Button(installing ? "Vérification du manifeste…" : "Installer l'addon") { install() }
-                    .disabled(installing || newURL.trimmingCharacters(in: .whitespaces).isEmpty)
-            } header: {
-                Text("Ajouter un addon")
-            } footer: {
-                if let message { Text(message) } else {
-                    Text("Collez l'adresse du manifeste (y compris les addons configurés). L'adresse est conservée dans le trousseau car elle peut contenir des clés personnelles.")
+        SettingsPage(title: "Addons") {
+            SettingsGroup(title: "Ajouter un addon", help: "Collez l'adresse du manifeste (y compris les addons configurés). L'adresse est conservée dans le trousseau car elle peut contenir des clés personnelles.") {
+                SettingsField(title: "Adresse du manifeste") {
+                    TextField("https://…/manifest.json", text: $newURL)
+                        .textContentType(.URL)
+                        .autocorrectionDisabled()
+                        .onSubmit { install() }
                 }
+                SettingsAction(title: installing ? "Vérification du manifeste…" : "Installer l'addon") { install() }
+                    .disabled(installing || newURL.trimmingCharacters(in: .whitespaces).isEmpty)
+                if let message { SettingsNote(text: message) }
             }
-
-            Section {
+            SettingsGroup(title: "Addons installés",
+                          help: app.session == nil
+                              ? "L'ordre détermine la priorité pour les fiches et l'ordre des sources."
+                              : "Connecté : la liste suit votre compte Stremio à chaque synchronisation. Les addons ajoutés ici restent locaux à cette Apple TV.") {
                 ForEach(app.addonStatuses) { status in
                     AddonRow(status: status,
                              onToggle: { Task { await app.registry.setEnabled(status.entry.transportURL, !status.entry.enabled) } },
@@ -33,21 +32,14 @@ struct AddonsView: View {
                              onDown: { Task { await app.registry.move(status.entry.transportURL, by: 1) } },
                              onRemove: { pendingRemoval = status.entry.transportURL })
                 }
-                Button("Actualiser les manifestes") {
+                SettingsAction(title: "Actualiser les manifestes", help: "Relit la description de chaque addon (nouveaux catalogues, nouvelle version).") {
                     Task {
                         await app.addonClient.clearCache()
                         await app.registry.refreshManifests(force: true)
                     }
                 }
-            } header: {
-                Text("Addons installés")
-            } footer: {
-                Text(app.session == nil
-                     ? "L'ordre détermine la priorité pour les fiches et l'ordre des sources."
-                     : "Connecté : la liste suit votre compte Stremio à chaque synchronisation. Les addons ajoutés ici restent locaux à cette Apple TV.")
             }
         }
-        .navigationTitle("Addons")
         .confirmationDialog("Retirer cet addon ?", isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } })) {
             Button("Retirer", role: .destructive) {
                 if let url = pendingRemoval { Task { await app.registry.remove(url) } }
@@ -95,27 +87,42 @@ private struct AddonRow: View {
         }
     }
 
+    private var name: String { status.manifest?.name ?? status.entry.transportURL.host ?? "Addon" }
+
     var body: some View {
-        HStack(spacing: 18) {
+        HStack(spacing: 6) {
             Button(action: onToggle) {
-                HStack(spacing: 18) {
+                HStack(spacing: 22) {
                     Image(systemName: status.entry.enabled ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(status.entry.enabled ? Theme.accent : Color.secondary)
+                        .font(.system(size: 28, weight: .semibold)).frame(width: 44).opacity(status.entry.enabled ? 1 : 0.5)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(status.manifest?.name ?? status.entry.transportURL.host ?? "Addon")
-                        Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(name).font(.manrope(26, .bold)).lineLimit(1)
+                        Text(detail).font(.manrope(19, .semibold)).lineLimit(1).opacity(0.62)
                         if let note = status.ignoredNote {
-                            Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            Text(note).font(.manrope(19, .semibold)).lineLimit(1).opacity(0.62)
                         } else if let failure = status.failure {
-                            Text(failure).font(.caption).foregroundStyle(Theme.danger).lineLimit(1)
+                            Label(failure, systemImage: "exclamationmark.triangle.fill").font(.manrope(19, .bold)).lineLimit(1)
                         }
                     }
+                    Spacer(minLength: 0)
                 }
             }
+            .buttonStyle(ListRowButtonStyle())
+            .settingsHelp(name)
             Button(action: onUp) { Image(systemName: "chevron.up") }
+                .buttonStyle(ListRowButtonStyle(isIcon: true))
+                .settingsHelp(name, "Monter : cet addon passe avant les autres pour les fiches et les sources.")
+                .accessibilityLabel(Text("Monter \(name)"))
             Button(action: onDown) { Image(systemName: "chevron.down") }
-            Button(role: .destructive, action: onRemove) { Image(systemName: "trash") }
+                .buttonStyle(ListRowButtonStyle(isIcon: true))
+                .settingsHelp(name, "Descendre dans l'ordre des addons.")
+                .accessibilityLabel(Text("Descendre \(name)"))
+            Button(action: onRemove) { Image(systemName: "trash") }
+                .buttonStyle(ListRowButtonStyle(isIcon: true, destructive: true))
+                .settingsHelp(name, "Retirer cet addon (une confirmation est demandée).")
+                .accessibilityLabel(Text("Retirer \(name)"))
         }
+        .focusGroup()
     }
 
     private var detail: String {
