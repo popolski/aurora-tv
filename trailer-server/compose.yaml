@@ -18,6 +18,10 @@ services:
       # Bandes-annonces en français (VF, sinon VOSTFR, sinon VO) : clé TMDB gratuite,
       # à mettre dans un fichier .env à côté de ce fichier (jamais dans le dépôt, voir README).
       TMDB_API_KEY: "${TMDB_API_KEY:-}"
+      # « Ajoutés dernièrement » : adresse de votre liste M3U (secret : fichier .env seulement)
+      # et, si besoin, noms exacts des catégories séparés par « ; ».
+      PLAYLIST_URL: "${PLAYLIST_URL:-}"
+      PLAYLIST_GROUPS: "${PLAYLIST_GROUPS:-}"
     restart: unless-stopped
 
 volumes:

@@ -12,6 +12,7 @@ actor ImageLoader {
     private let memory = NSCache<NSString, UIImage>()
     private var inFlight: [String: Task<UIImage?, Never>] = [:]
     private let session: URLSession
+    private var reported = 0
 
     init() {
         memory.totalCostLimit = 160 * 1024 * 1024
@@ -32,10 +33,20 @@ actor ImageLoader {
         if let task = inFlight[key] { return await task.value }
         let session = self.session
         let task = Task<UIImage?, Never>.detached(priority: .utility) {
-            guard let (data, response) = try? await session.data(from: url),
-                  let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-                  data.count < 25 * 1024 * 1024 else { return nil }
-            return Self.downsample(data, maxPixel: maxPixel)
+            let outcome = await ImageFetch.run(fetch: { ignoringCache in
+                var request = URLRequest(url: url)
+                request.cachePolicy = ignoringCache ? .reloadIgnoringLocalCacheData : .returnCacheDataElseLoad
+                let (data, response) = try await session.data(for: request)
+                return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+            }, decode: { data in
+                data.count < 25 * 1024 * 1024 ? Self.downsample(data, maxPixel: maxPixel) : nil
+            })
+            switch outcome {
+            case .image(let image): return image
+            case .failed(let reason): await self.report(host: url.host ?? "?", reason: reason)
+            case .missing, .cancelled: break
+            }
+            return nil
         }
         inFlight[key] = task
         let image = await task.value
@@ -60,7 +71,18 @@ actor ImageLoader {
         return UIImage(cgImage: cg)
     }
 
-    func clearMemory() { memory.removeAllObjects() }
+    /// Échecs dans les journaux (serveur et raison), 40 au plus par lancement.
+    private func report(host: String, reason: String) {
+        guard reported < 40 else { return }
+        reported += 1
+        LogStore.shared.log(.warning, "images", "\(host) : \(reason)")
+    }
+
+    /// Vide les images en mémoire et sur le disque.
+    func clear() {
+        memory.removeAllObjects()
+        session.configuration.urlCache?.removeAllCachedResponses()
+    }
 }
 
 /// Image distante avec fondu d'apparition et emplacement de remplacement.

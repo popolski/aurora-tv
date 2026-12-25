@@ -67,6 +67,32 @@ Chaque titre TMDB est converti en identifiant IMDb (`/external_ids`, corresponda
 réponses gardées 3 jours dans `/cache/discovery.json`. Sans clé : erreur 503, Aurora n'affiche
 simplement pas ces rangées.
 
+## « Ajoutés dernièrement » (votre liste M3U)
+
+Facultatif. Le service lit votre liste M3U toutes les 6 heures, garde les catégories de type
+« Ajoutés dernièrement » (films et séries), et retrouve chaque titre sur TMDB (même clé que
+ci-dessus). `GET /playlist/recent.json?type=movie|series` donne ces titres à Aurora, au plus
+60 par type. Seuls les **titres** sont utilisés : les liens de la liste ne sont ni gardés ni
+transmis, la lecture passe par vos addons. Un titre que TMDB ne reconnaît pas est ignoré.
+
+L'adresse contient vos identifiants : elle va dans `.env`, jamais dans le dépôt ni dans
+`compose.yaml`, et n'apparaît pas dans les journaux. En SSH, dans le dossier du service (la
+saisie reste invisible ; la clé TMDB déjà présente est conservée) :
+
+```bash
+sudo bash -c 'read -rs -p "Adresse M3U : " U; echo; touch .env; sed -i "/^PLAYLIST_URL=/d" .env; printf "PLAYLIST_URL=\x27%s\x27\n" "$U" >> .env; chmod 600 .env'
+```
+
+puis `sudo docker compose up -d --build`. Vérifier les catégories reconnues (noms seulement,
+jamais d'adresse) :
+
+```bash
+sudo docker exec aurora-trailers python /app/playlist.py
+```
+
+Si votre catégorie porte un autre nom, l'indiquer dans `.env` :
+`PLAYLIST_GROUPS='Nom exact films;Nom exact séries'`.
+
 ## Sauvegarde des réglages d'Aurora
 
 Réglages › Sauvegarde, dans l'app, dépose une copie des réglages sur ce service

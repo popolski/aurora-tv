@@ -27,9 +27,11 @@ Dernière mise à jour : 4 novembre 2026, build 52.
 | Bandes-annonces (fond muet, plein écran avec le son) via le service NAS | ✅ | ✅ | ✅ service testé avec yt-dlp simulé | ✅ (builds 19 et 21, NAS DS224+) |
 | Carrousel Top Shelf (dernières sorties, titres, extraits) | ✅ | ✅ | ✅ cœur et service NAS | ✅ (build 30) |
 | Épisode suivant préparé pendant le générique | ✅ | ⏳ | — (logique du lecteur, sans test automatique) | ⏳ |
-| Bouton Menu du lecteur (panneau, puis bandeau, puis film) | ✅ | ⏳ (build 105) | ✅ règles, dont l'appui livré deux fois | ⏳ corrigé trois fois (builds 103, 104, 105), à confirmer |
-| Source de secours automatique (deux essais au plus) | ✅ | ⏳ (build 105) | ✅ choix de la source | ⏳ |
-| Liens hors cache classés après les liens prêts | ✅ | ⏳ (build 105) | ✅ | ⏳ |
+| Bouton Menu du lecteur (panneau, puis bandeau, puis film) | ✅ | ✅ (build 106) | ✅ règles, dont l'appui livré deux fois | ⏳ corrigé trois fois (builds 103, 104, 106), à confirmer |
+| Source de secours automatique (deux essais au plus) | ✅ | ✅ (build 106) | ✅ choix de la source | ⏳ |
+| Liens hors cache classés après les liens prêts | ✅ | ✅ (build 106) | ✅ | ⏳ |
+| « Ajoutés dernièrement » (liste M3U lue par le NAS) | ✅ | ⏳ | ✅ liste, TMDB et pannes simulées | ⏳ |
+| Affiches : second essai sans le cache disque, échecs dans les journaux | ✅ | ⏳ | ✅ enchaînement des essais | ⏳ cause de la disparition signalée au build 106 non établie |
 | Filmographie depuis « Avec » / « Réalisation » (Wikidata) | ✅ | ⏳ | ✅ réponses simulées | ⏳ |
 | Minuteur de mise en veille, « Êtes-vous toujours là ? » | ✅ | ⏳ | ✅ logique (minuteur, compteur, réglage) | ⏳ |
 | Synchronisation des sous-titres par réplique entendue | ✅ | ⏳ | ✅ calcul du décalage et choix des répliques | ⏳ |

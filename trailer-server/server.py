@@ -39,6 +39,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import discovery
 import localize
+import playlist
 
 try:  # Pillow : facultatif (images du carrousel Top Shelf)
     import topshelf
@@ -373,13 +374,15 @@ def item_query(path):
     return kind, fallback
 
 
-def make_handler(cache, localizer=None, backups=None, finder=None):
+def make_handler(cache, localizer=None, backups=None, finder=None, recent=None):
     if localizer is None:
         localizer = localize.TrailerLocalizer("", None, log=log)
     if backups is None:
         backups = BackupStore(os.path.join(cache.directory, "backups"))
     if finder is None:
         finder = discovery.Discovery(localizer, None, log=log)
+    if recent is None:
+        recent = playlist.RecentAdditions("", finder, None, log=log)
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "aurora-trailers/1"
@@ -417,6 +420,9 @@ def make_handler(cache, localizer=None, backups=None, finder=None):
                     "localized": localizer.enabled,
                     "backup": True,
                     "discovery": finder.enabled,
+                    "playlist": recent.enabled,
+                    "recentMovies": len(recent.items("movie")),
+                    "recentSeries": len(recent.items("series")),
                     "ytdlp": ytdlp_version(),
                     "ffmpeg": shutil.which("ffmpeg") is not None,
                     "cached": len(entries),
@@ -455,6 +461,12 @@ def make_handler(cache, localizer=None, backups=None, finder=None):
                     self._error(HTTPStatus.BAD_GATEWAY, "TMDB indisponible")
                     return
                 self._json(HTTPStatus.OK, {"items": items})
+                return
+            if path == "/playlist/recent.json":
+                if not recent.enabled:
+                    self._error(HTTPStatus.SERVICE_UNAVAILABLE, "PLAYLIST_URL ou clé TMDB absente (fichier .env du NAS)")
+                    return
+                self._json(HTTPStatus.OK, {"items": recent.items(item_query(self.path)[0])})
                 return
             tm = TMDB_PATH_RE.match(path)
             if tm:
@@ -666,7 +678,13 @@ def main():
     log("bandes-annonces en français : " + ("oui (TMDB)" if localizer.enabled
         else "non (ajoutez TMDB_API_KEY dans le fichier .env, voir README)"))
     finder = discovery.Discovery(localizer, CACHE_DIR, log=log)
-    server = ThreadingHTTPServer(("0.0.0.0", PORT), make_handler(cache, localizer, finder=finder))
+    recent = playlist.RecentAdditions(os.environ.get("PLAYLIST_URL", ""), finder, CACHE_DIR,
+                                      groups=playlist.split_groups(os.environ.get("PLAYLIST_GROUPS")), log=log)
+    log("ajoutés dernièrement : " + ("oui (liste relue toutes les 6 h)" if recent.enabled
+        else "non (PLAYLIST_URL et TMDB_API_KEY dans le fichier .env, voir README)"))
+    if recent.enabled:
+        threading.Thread(target=recent.run_forever, daemon=True).start()
+    server = ThreadingHTTPServer(("0.0.0.0", PORT), make_handler(cache, localizer, finder=finder, recent=recent))
     server.daemon_threads = True
     try:
         server.serve_forever()

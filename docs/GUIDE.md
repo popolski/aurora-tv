@@ -111,6 +111,10 @@ Astuce : appui long sur une carte de « Continuer à regarder » pour la retirer
   les 30, 60 ou 90 derniers jours (menu déroulant), les plus populaires d'abord ; contrairement
   aux Nouveautés, pas de films seulement au cinéma. Source : TMDB, par le service du NAS (clé
   TMDB requise).
+- **Ajoutés dernièrement** (films et séries) : les titres de cette catégorie dans votre liste M3U,
+  relue toutes les 6 heures par le service du NAS. Le choix n'apparaît que si l'adresse de la
+  liste est configurée sur le NAS (voir `trailer-server/README.md`). La lecture passe par vos
+  addons, pas par la liste.
 - **Fond immersif** : l'image du titre sélectionné remplit l'écran (fondu enchaîné), avec au-dessus
   de la grille son logo, ses informations (année, genres, durée, note IMDb) et son résumé.
   Grille de 6 affiches par ligne ; tant que rien n'est sélectionné, le premier titre est mis en avant.

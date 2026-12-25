@@ -104,6 +104,13 @@ class ServiceTests(unittest.TestCase):
                 self.get(path)
             self.assertEqual(ctx.exception.code, 404)
 
+    def test_recent_additions_not_configured(self):
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            self.get("/playlist/recent.json?type=movie")
+        self.assertEqual(ctx.exception.code, 503)
+        with self.get("/health") as r:
+            self.assertIs(json.load(r)["playlist"], False)
+
     def test_prefetch_and_health(self):
         body = json.dumps({"ids": ["zzzzzzzzzzz", "bad id", "../x"]}).encode()
         req = urllib.request.Request(self.base + "/prefetch", data=body, method="POST",

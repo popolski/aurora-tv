@@ -45,7 +45,7 @@ struct DiagnosticsView: View {
                 InfoRow(label: "Réglages et progression (persistant)", value: ByteCountFormatter.string(fromByteCount: Int64(footprint), countStyle: .file))
                 Button("Vider les caches (images, réponses d'addons)") {
                     Task {
-                        await ImageLoader.shared.clearMemory()
+                        await ImageLoader.shared.clear()
                         await app.addonClient.clearCache()
                         URLCache.shared.removeAllCachedResponses()
                     }

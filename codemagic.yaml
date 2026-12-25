@@ -56,7 +56,7 @@ workflows:
           python3 -m venv /tmp/venv
           /tmp/venv/bin/pip install --quiet "pillow==11.0.0"
           cd trailer-server
-          /tmp/venv/bin/python -m unittest test_server test_topshelf test_localize test_discovery
+          /tmp/venv/bin/python -m unittest test_server test_topshelf test_localize test_discovery test_playlist
 
       - name: Tests LanterneCore (swift test)
         script: |

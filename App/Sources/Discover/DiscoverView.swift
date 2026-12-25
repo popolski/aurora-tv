@@ -1,10 +1,11 @@
 import SwiftUI
 import LanterneCore
 
-/// Les façons d'explorer Films et Séries : catalogues Cinemeta, et pour les films
-/// « Disponibles » (sorties vidéo récentes, TMDB via le service du NAS).
+/// Les façons d'explorer Films et Séries : catalogues Cinemeta, « Disponibles » pour les films
+/// (sorties vidéo récentes, TMDB) et « Ajoutés dernièrement » (liste M3U), par le service du NAS.
 enum DiscoverKind: String, CaseIterable, Identifiable {
     case popular = "top", new = "year", featured = "imdbRating", available = "available"
+    case recent = "aurora.recent"
 
     var id: String { rawValue }
 
@@ -14,6 +15,7 @@ enum DiscoverKind: String, CaseIterable, Identifiable {
         case .new: "Nouveautés"
         case .featured: "À la une"
         case .available: "Disponibles"
+        case .recent: "Ajoutés dernièrement"
         }
     }
 }
@@ -39,6 +41,8 @@ struct DiscoverView: View {
     @State private var availableDays = 60
     @State private var available: [DiscoveryItem]?
     @State private var availableFailed = false
+    /// « Ajoutés dernièrement » : `nil` tant que le NAS n'a pas répondu qu'il a une liste.
+    @State private var recent: [DiscoveryItem]?
 
     private var type: String { fixedType ?? ContentType.movie }
 
@@ -56,13 +60,21 @@ struct DiscoverView: View {
     private var availableEnabled: Bool { type == ContentType.movie && app.settings.trailers.server != nil }
 
     private var kinds: [DiscoverKind] {
-        DiscoverKind.allCases.filter { $0 == .available ? availableEnabled : catalog(for: $0) != nil }
+        DiscoverKind.allCases.filter {
+            switch $0 {
+            case .available: availableEnabled
+            case .recent: recent != nil
+            default: catalog(for: $0) != nil
+            }
+        }
     }
+    /// Cinq choix (Films avec une liste M3U) : boutons et menus resserrés pour tenir sur une ligne.
+    private var tightHeader: Bool { kinds.count > 4 }
     private var current: CatalogRef? { catalog(for: kind) }
 
     /// Options du menu déroulant : genres (Populaires) ou années, de la plus récente (Nouveautés).
     private var filterOptions: [String] {
-        guard kind != .featured, kind != .available, let options = current?.catalog.genreOptions else { return [] }
+        guard kind == .popular || kind == .new, let options = current?.catalog.genreOptions else { return [] }
         if kind == .new, options.allSatisfy({ Int($0) != nil }) {
             return options.sorted { (Int($0) ?? 0) > (Int($1) ?? 0) }
         }
@@ -83,6 +95,7 @@ struct DiscoverView: View {
     private var candidate: MetaItem? {
         if let focused { return focused }
         if kind == .available { return available.flatMap { app.visibleTitles($0.map(\.meta)).first } }
+        if kind == .recent { return recent.flatMap { app.visibleTitles($0.map(\.meta)).first } }
         return row.flatMap { app.visibleTitles($0.items).first }
     }
 
@@ -102,6 +115,8 @@ struct DiscoverView: View {
                     Group {
                         if kind == .available {
                             availableGrid
+                        } else if kind == .recent {
+                            recentGrid
                         } else if let row {
                             CatalogGrid(row: row, columnCount: 6) { meta in focused = meta }
                         } else if app.isBootstrapped {
@@ -150,6 +165,17 @@ struct DiscoverView: View {
             available = items
             availableFailed = items == nil
         }
+        .task(id: app.settings.trailers.server) {
+            guard let server = app.settings.trailers.server else { recent = nil; return }
+            let answer = await app.discovery.recent(server: server, type: type)
+            guard !Task.isCancelled else { return }
+            switch answer {
+            case .items(let items): recent = items
+            case .notConfigured: recent = nil
+            case .unreachable: break // la liste déjà affichée reste
+            }
+            if kind == .recent, recent == nil { kind = .popular }
+        }
         .onChange(of: kind) { _, _ in filter = nil; focused = nil; rebuild() }
         .onChange(of: filter) { _, _ in focused = nil; row?.reload(genre: effectiveFilter) }
         .onChange(of: availableDays) { _, _ in focused = nil }
@@ -186,7 +212,7 @@ struct DiscoverView: View {
         HStack(spacing: 6) {
             ForEach(kinds) { k in
                 Button { kind = k } label: { Text(k.label) }
-                    .buttonStyle(SegmentButtonStyle(selected: k == kind))
+                    .buttonStyle(SegmentButtonStyle(selected: k == kind, compact: tightHeader))
                     .accessibilityAddTraits(k == kind ? .isSelected : [])
             }
         }
@@ -214,7 +240,7 @@ struct DiscoverView: View {
             }
         } label: {
             HStack(spacing: 14) {
-                Text("Sortis depuis \(availableDays) jours")
+                Text(tightHeader ? "\(availableDays) derniers jours" : "Sortis depuis \(availableDays) jours")
                 Image(systemName: "chevron.down").font(.system(size: 20, weight: .bold))
             }
         }
@@ -233,11 +259,7 @@ struct DiscoverView: View {
                 if movies.isEmpty {
                     MessageView(systemImage: "tray", title: "Aucune sortie vidéo sur cette période")
                 } else {
-                    LazyVGrid(columns: columns, alignment: .leading, spacing: 60) {
-                        ForEach(movies) { meta in
-                            MetaPosterLink(meta: meta, onFocus: { focused = $0 })
-                        }
-                    }
+                    titlesGrid(movies)
                 }
             } else {
                 LazyVGrid(columns: columns, spacing: 60) {
@@ -247,6 +269,30 @@ struct DiscoverView: View {
         }
         .padding(.horizontal, Theme.horizontalMargin)
         .focusGroup()
+    }
+
+    /// « Ajoutés dernièrement » : titres de la liste M3U, dans l'ordre de la liste.
+    @ViewBuilder private var recentGrid: some View {
+        let titles = app.visibleTitles((recent ?? []).map(\.meta))
+        Group {
+            if titles.isEmpty {
+                MessageView(systemImage: "tray", title: "Aucun ajout à afficher",
+                            message: "Le NAS n'a pas encore lu votre liste, ou n'y reconnaît pas cette catégorie (voir trailer-server/README.md).")
+            } else {
+                titlesGrid(titles)
+            }
+        }
+        .padding(.horizontal, Theme.horizontalMargin)
+        .focusGroup()
+    }
+
+    private func titlesGrid(_ titles: [MetaItem]) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(Theme.Poster.width), spacing: 48), count: 6),
+                  alignment: .leading, spacing: 60) {
+            ForEach(titles) { meta in
+                MetaPosterLink(meta: meta, onFocus: { focused = $0 })
+            }
+        }
     }
 
     private var filterMenu: some View {
@@ -269,7 +315,7 @@ struct DiscoverView: View {
             }
         } label: {
             HStack(spacing: 14) {
-                Text("\(isYear ? "Année" : "Genre") : \(selectedLabel)")
+                Text(tightHeader && !selected.isEmpty ? selectedLabel : "\(isYear ? "Année" : "Genre") : \(selectedLabel)")
                 Image(systemName: "chevron.down").font(.system(size: 20, weight: .bold))
             }
         }
@@ -281,21 +327,23 @@ struct DiscoverView: View {
 /// Élément du sélecteur segmenté : choix actif en blanc plein, focus agrandi.
 struct SegmentButtonStyle: ButtonStyle {
     let selected: Bool
+    var compact = false
 
     func makeBody(configuration: Configuration) -> some View {
-        SegmentBody(configuration: configuration, selected: selected)
+        SegmentBody(configuration: configuration, selected: selected, compact: compact)
     }
 
     private struct SegmentBody: View {
         let configuration: ButtonStyleConfiguration
         let selected: Bool
+        let compact: Bool
         @Environment(\.isFocused) private var isFocused
 
         var body: some View {
             configuration.label
                 .font(.manrope(26, .heavy))
                 .lineLimit(1)
-                .padding(.horizontal, 38)
+                .padding(.horizontal, compact ? 24 : 38)
                 .padding(.vertical, 18)
                 .foregroundStyle(selected || isFocused ? Theme.onFocus : Theme.textSecondary)
                 .background(Capsule().fill(isFocused ? Theme.focus : (selected ? Color.white.opacity(0.85) : Color.clear)))

@@ -1,0 +1,166 @@
+"""Tests de la catégorie « Ajoutés dernièrement » (liste M3U de l'utilisateur), réseau simulé."""
+import io
+import json
+import os
+import tempfile
+import unittest
+import urllib.error
+import urllib.parse
+
+import discovery
+import localize
+import playlist
+
+SECRET = "http://exemple.test/get.php?username=moi&password=secret&type=m3u_plus"
+
+M3U = """#EXTM3U
+#EXTINF:-1 tvg-id="tf1" tvg-name="TF1" group-title="FR | Ajoutés dernièrement",TF1 HD
+http://exemple.test/live/moi/secret/1.ts
+#EXTINF:-1 tvg-name="FR - Dune : Deuxième partie (2024)" group-title="FILMS | AJOUTÉS DERNIÈREMENT",FR - Dune : Deuxième partie (2024) [4K]
+http://exemple.test/movie/moi/secret/10.mkv
+#EXTINF:-1 group-title="FILMS | AJOUTÉS DERNIÈREMENT",|FR| Dune : Deuxième partie (2024)
+http://exemple.test/movie/moi/secret/11.mkv
+#EXTINF:-1 group-title="FILMS | AJOUTÉS DERNIÈREMENT",FR - Introuvable (2023)
+http://exemple.test/movie/moi/secret/12.mkv
+#EXTINF:-1 group-title="FILMS | ACTION",FR - Matrix (1999)
+http://exemple.test/movie/moi/secret/13.mkv
+#EXTINF:-1 group-title="SERIES | Ajoutés dernièrement",FR - The Bear S03 E01
+http://exemple.test/series/moi/secret/20.mkv
+#EXTINF:-1 group-title="SERIES | Ajoutés dernièrement",FR - The Bear S03 E02
+http://exemple.test/series/moi/secret/21.mkv
+"""
+
+
+class FakeNet:
+    def __init__(self, text=M3U):
+        self.text, self.fail, self.tmdb_fail, self.playlist_calls = text, False, False, 0
+
+    def __call__(self, req, timeout=None):
+        parts = urllib.parse.urlsplit(req.full_url)
+        if parts.hostname == "exemple.test":
+            self.playlist_calls += 1
+            if self.fail:
+                raise urllib.error.URLError(req.full_url)
+            return io.BytesIO(self.text.encode())
+        if self.tmdb_fail:
+            raise urllib.error.URLError("TMDB injoignable")
+        query = urllib.parse.parse_qs(parts.query).get("query", [""])[0]
+        if parts.path == "/3/search/movie":
+            found = [{"id": 1, "title": "Dune", "release_date": "2021-09-15"},
+                     {"id": 2, "title": "Dune : Deuxième partie", "release_date": "2024-02-27",
+                      "poster_path": "/dune2.jpg", "backdrop_path": "/b2.jpg"}] if "Dune" in query else []
+            return io.BytesIO(json.dumps({"results": found}).encode())
+        if parts.path == "/3/search/tv":
+            return io.BytesIO(json.dumps({"results": [
+                {"id": 3, "name": "The Bear", "first_air_date": "2022-06-23"}]}).encode())
+        ids = {"/3/movie/2/external_ids": "tt15239678", "/3/tv/3/external_ids": "tt14452776"}
+        return io.BytesIO(json.dumps({"imdb_id": ids.get(parts.path)}).encode())
+
+
+class TitleTests(unittest.TestCase):
+    def test_clean_titles(self):
+        cases = {
+            "FR - Dune : Deuxième partie (2024) [4K]": [("Dune : Deuxième partie", 2024)],
+            "|FR| Anatomie d'une chute (2023) MULTI": [("Anatomie d'une chute", 2023)],
+            "[VOSTFR] Parasite 4K": [("Parasite", None)],
+            "4K-FR - Oppenheimer (2023)": [("Oppenheimer", 2023)],
+            "En corps": [("En corps", None)],
+            "(500) jours ensemble (2009)": [("(500) jours ensemble", 2009)],
+            "Wonder Woman 1984": [("Wonder Woman 1984", None), ("Wonder Woman", 1984)],
+            "1917": [("1917", None)],
+        }
+        for raw, expected in cases.items():
+            self.assertEqual(playlist.clean_title(raw), expected, raw)
+
+    def test_series_names_lose_season_and_episode(self):
+        for raw in ["FR - The Bear S03 E01", "The Bear S03E01 VOSTFR", "The Bear (2022) - S03E01 - Demain",
+                    "The Bear Saison 3 Episode 1"]:
+            self.assertEqual(playlist.clean_title(raw, series=True)[0][0], "The Bear", raw)
+
+    def test_group_names(self):
+        for name in ["Ajoutés dernièrement", "FILMS | AJOUTES DERNIEREMENT", "VOD - Derniers ajouts", "Ajouts récents",
+                     "Recently Added"]:
+            self.assertTrue(playlist.is_recent_group(name), name)
+        for name in ["FILMS | ACTION", "Nouveau monde", "Dernière séance", ""]:
+            self.assertFalse(playlist.is_recent_group(name), name)
+        self.assertTrue(playlist.is_recent_group("VOD NOUVEAUTÉS", ["vod nouveautes"]))
+        self.assertFalse(playlist.is_recent_group("Derniers ajouts", ["vod nouveautes"]))
+
+
+class RecentTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.net, self.logs = FakeNet(), []
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def make(self, url=SECRET):
+        loc = localize.TrailerLocalizer("cle", None, opener=self.net, log=self.logs.append)
+        finder = discovery.Discovery(loc, self.tmp.name, log=self.logs.append)
+        return playlist.RecentAdditions(url, finder, self.tmp.name, opener=self.net, log=self.logs.append)
+
+    def test_movies_and_series_of_the_recent_groups_only(self):
+        recent = self.make()
+        recent.refresh()
+        self.assertEqual(recent.items("movie"), [{
+            "imdb": "tt15239678", "type": "movie", "title": "Dune : Deuxième partie", "year": 2024,
+            "poster": "https://image.tmdb.org/t/p/w342/dune2.jpg",
+            "background": "https://image.tmdb.org/t/p/w1280/b2.jpg"}])
+        self.assertEqual([i["imdb"] for i in recent.items("series")], ["tt14452776"])
+
+    def test_address_never_written_nor_logged(self):
+        recent = self.make()
+        recent.refresh()
+        self.net.fail = True
+        recent.refresh()
+        text = "\n".join(self.logs)
+        for name in os.listdir(self.tmp.name):
+            with open(os.path.join(self.tmp.name, name), encoding="utf-8") as f:
+                text += f.read()
+        for word in ["secret", "exemple.test", "username"]:
+            self.assertNotIn(word, text)
+
+    def test_failure_and_restart_keep_the_previous_list(self):
+        recent = self.make()
+        recent.refresh()
+        self.net.fail = True
+        recent.refresh()
+        self.assertEqual(len(recent.items("movie")), 1)
+        self.assertEqual(len(self.make().items("movie")), 1)
+
+    def test_tmdb_outage_or_empty_answer_keep_the_previous_list(self):
+        recent = self.make()
+        recent.refresh()
+        recent.data["known"].clear()
+        recent.finder.imdb.clear()
+        self.net.tmdb_fail = True
+        self.assertFalse(recent.refresh())
+        self.assertEqual(len(recent.items("movie")), 1)
+        # Rien n'est retenu comme « introuvable » : au retour de TMDB, tout est retrouvé.
+        self.net.tmdb_fail = False
+        self.assertTrue(recent.refresh())
+        self.net.text = "<html>compte expiré</html>"
+        self.assertFalse(recent.refresh())
+        self.assertEqual(len(recent.items("movie")), 1)
+
+    def test_not_configured(self):
+        recent = self.make(url="")
+        self.assertFalse(recent.enabled)
+        recent.refresh()
+        self.assertEqual(self.net.playlist_calls, 0)
+        self.assertEqual(recent.items("movie"), [])
+
+    def test_report_shows_groups_without_the_address(self):
+        text = self.make().report()
+        self.assertIn("FILMS | AJOUTÉS DERNIÈREMENT", text)
+        self.assertIn("Dune : Deuxième partie (2024)", text)
+        self.assertNotIn("secret", text)
+        self.net.text = M3U.replace("AJOUTÉS DERNIÈREMENT", "DIVERS").replace("Ajoutés dernièrement", "DIVERS")
+        text = self.make().report()
+        self.assertIn("aucune catégorie", text)
+        self.assertIn("FILMS | DIVERS", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

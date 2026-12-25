@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import LanterneCore
 
@@ -268,6 +269,31 @@ struct DiscoveryTests {
         #expect(DiscoveryClient.availableURL(server: server, days: 60)?.absoluteString
                 == "http://192.168.1.120:8787/tmdb/available.json?region=FR&days=60")
         #expect(DiscoveryClient.availableURL(server: server, days: 45) == nil)
+    }
+
+    @Test func recentAdditionsComeFromTheNAS() async throws {
+        let server = try #require(URL(string: "http://192.168.1.120:8787"))
+        #expect(DiscoveryClient.recentURL(server: server, type: ContentType.series)?.absoluteString
+                == "http://192.168.1.120:8787/playlist/recent.json?type=series")
+        #expect(DiscoveryClient.recentURL(server: server, type: ContentType.movie)?.absoluteString
+                == "http://192.168.1.120:8787/playlist/recent.json?type=movie")
+
+        let body = Data(#"{"items":[{"imdb":"tt15239678","type":"movie","title":"Dune : Deuxième partie","year":2024},{"imdb":"tt14452776","type":"series","title":"The Bear"},{"imdb":"pas un id","type":"movie","title":"X"}]}"#.utf8)
+        let status = Mutex(200)
+        let http = MockHTTPClient { request in
+            HTTPResponse(status: status.withLock { $0 }, headers: [:], data: body, url: request.url)
+        }
+        let client = DiscoveryClient(http: http)
+        guard case .items(let movies) = await client.recent(server: server, type: ContentType.movie) else {
+            Issue.record("une liste était attendue")
+            return
+        }
+        #expect(movies.map(\.imdbID) == ["tt15239678"])
+        // Sans liste (503) ou service trop ancien (404) : pas de catégorie ; panne : rien ne change.
+        for (code, expected) in [(503, DiscoveryClient.RecentAdditions.notConfigured), (404, .notConfigured), (500, .unreachable)] {
+            status.withLock { $0 = code }
+            #expect(await client.recent(server: server, type: ContentType.series) == expected)
+        }
     }
 
     @Test func peopleSearchKeepsScreenProfessions() throws {

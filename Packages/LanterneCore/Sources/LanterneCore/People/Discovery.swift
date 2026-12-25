@@ -26,6 +26,8 @@ public actor DiscoveryClient {
     private var collectionCache: [String: Saga?] = [:]
     private var availableCache: [String: (at: Date, items: [DiscoveryItem])] = [:]
 
+    private var recentCache: [String: (at: Date, items: [DiscoveryItem])] = [:]
+
     public init(http: any HTTPClient) { self.http = http }
 
     public static func recommendationsURL(server: URL, id: String, type: String) -> URL? {
@@ -58,6 +60,39 @@ public actor DiscoveryClient {
         let items = Self.parseRecommendations(data)
         availableCache[key] = (Date(), items)
         return items
+    }
+
+    /// « Ajoutés dernièrement » : réponse du NAS, qui lit la liste M3U de l'utilisateur.
+    public enum RecentAdditions: Sendable, Equatable {
+        case items([DiscoveryItem])
+        /// Pas de liste sur le NAS, ou service trop ancien : la catégorie n'est pas proposée.
+        case notConfigured
+        case unreachable
+    }
+
+    public static func recentURL(server: URL, type: String) -> URL? {
+        let base = server.appendingPathComponent("playlist").appendingPathComponent("recent.json")
+        var components = URLComponents(url: base, resolvingAgainstBaseURL: false)
+        components?.queryItems = [URLQueryItem(name: "type", value: type == ContentType.series ? "series" : "movie")]
+        return components?.url
+    }
+
+    public func recent(server: URL, type: String) async -> RecentAdditions {
+        let key = "\(server.absoluteString)|\(type)"
+        if let cached = recentCache[key], Date().timeIntervalSince(cached.at) < 900 { return .items(cached.items) }
+        guard let url = Self.recentURL(server: server, type: type),
+              let response = try? await http.send(HTTPRequest(url: url, timeout: 10, maxBytes: 512 * 1024)) else {
+            return .unreachable
+        }
+        switch response.status {
+        case 200:
+            let items = Self.parseRecommendations(response.data).filter { $0.type == type }
+            // Liste vide : le NAS est peut-être encore en train de la lire, on redemandera.
+            if !items.isEmpty { recentCache[key] = (Date(), items) }
+            return .items(items)
+        case 404, 503: return .notConfigured
+        default: return .unreachable
+        }
     }
 
     public static func collectionURL(server: URL, id: String) -> URL? {
