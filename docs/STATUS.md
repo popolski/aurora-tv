@@ -34,8 +34,8 @@ Dernière mise à jour : 25 décembre 2026, build 111.
 | « Ajoutés dernièrement » limité à ce que les addons proposent ; titres approchants reconnus | ✅ | ✅ (build 109) | ✅ addons, serveur et TMDB simulés | ⏳ |
 | Titres sans fiche IMDb lus depuis la playlist, relayés par le NAS | ✅ | ⏳ | ✅ serveur Xtream simulé (redirection, coupures, plages) | ⏳ |
 | Affiches : second essai sans le cache disque, affiche de secours (metahub), échecs dans les journaux | ✅ | ✅ (build 108) | ✅ essais et choix du secours | ✅ (build 108) ; service d'affiches en panne non identifié |
-| Lecture directe : reprise en un clic, touche Lecture/Pause, « Lire » du menu d'appui long | ✅ | ✅ (build 111) | ✅ choix de la source et de l'épisode ; écran d'attente sans test | ⏳ |
-| Appui long sur toutes les affiches (Ma liste, vu, bande-annonce) | ✅ | ✅ (build 111) | — | ⏳ |
+| Lecture directe : reprise en un clic, touche Lecture/Pause, « Lire » du menu d'appui long | ✅ | ✅ (build 111) | ✅ choix de la source et de l'épisode ; écran d'attente sans test | ✅ (build 111) |
+| Appui long sur toutes les affiches (Ma liste, vu, bande-annonce) | ✅ | ✅ (build 111) | — | ✅ (build 111) |
 | Écran Sources : l'essentiel en grand, nom de fichier en petit | ✅ | ✅ (build 111) | ✅ libellés | ⏳ |
 | Fiche : une ligne d'informations, distribution avec photos (TMDB par le NAS), titres similaires | ✅ | ✅ (build 111) | ✅ réponses simulées (Swift et Python) | ⏳ |
 | Ma liste : fond immersif, tri par ajout, note ou durée | ✅ | ✅ (build 111) | ✅ tri | ⏳ |
