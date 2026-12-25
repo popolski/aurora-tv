@@ -44,7 +44,9 @@ class Discovery:
         self.path = os.path.join(cache_dir, "discovery.json") if cache_dir else None
         self.lock = threading.Lock()
         self.results = {}
-        self.imdb = {}   # « movie:603 » → « tt0133093 » (ou "" si aucun)
+        self.imdb = {}   # « movie:603 » → « tt0133093 »
+        # Fiches sans identifiant IMDb, à redemander : il arrive souvent quelques jours après la sortie.
+        self.without_imdb = {}
         self._load()
 
     @property
@@ -101,8 +103,10 @@ class Discovery:
     def _imdb_of(self, media, tmdb_id):
         key = f"{media}:{tmdb_id}"
         with self.lock:
-            if key in self.imdb:
-                return self.imdb[key] or None
+            if self.imdb.get(key):
+                return self.imdb[key]
+            if self.without_imdb.get(key, 0) > time.time():
+                return None
         try:
             data = self.loc._get(f"/{media}/{int(tmdb_id)}/external_ids", {})
         except (urllib.error.URLError, OSError, ValueError, TypeError):
@@ -110,7 +114,10 @@ class Discovery:
         imdb = data.get("imdb_id") if isinstance(data, dict) else None
         imdb = imdb if isinstance(imdb, str) and localize.IMDB_RE.match(imdb) else ""
         with self.lock:
-            self.imdb[key] = imdb
+            if imdb:
+                self.imdb[key] = imdb
+            else:
+                self.without_imdb[key] = time.time() + RESULT_TTL
         return imdb or None
 
     def _with_imdb(self, media_items):

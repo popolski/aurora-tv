@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import unittest
+import unittest.mock
 import urllib.error
 import urllib.parse
 
@@ -33,7 +34,7 @@ http://exemple.test/series/moi/secret/21.mkv
 
 class FakeNet:
     def __init__(self, text=M3U):
-        self.api = None
+        self.api, self.no_imdb = None, False
         self.text, self.fail, self.tmdb_fail, self.playlist_calls = text, False, False, 0
 
     def __call__(self, req, timeout=None):
@@ -71,7 +72,7 @@ class FakeNet:
         if parts.path.count("/") == 3:
             raise urllib.error.HTTPError(req.full_url, 404, "absent", {}, None)
         ids = {"/3/tv/9/external_ids": "tt99999", "/3/movie/2/external_ids": "tt15239678", "/3/tv/3/external_ids": "tt14452776"}
-        return io.BytesIO(json.dumps({"imdb_id": ids.get(parts.path)}).encode())
+        return io.BytesIO(json.dumps({"imdb_id": None if self.no_imdb else ids.get(parts.path)}).encode())
 
 
 class TitleTests(unittest.TestCase):
@@ -230,6 +231,21 @@ class RecentTests(unittest.TestCase):
         recent = self.make()
         self.assertTrue(recent.refresh())
         self.assertEqual([i["title"] for i in recent.items("movie")], ["Dune : Deuxième partie"])
+        self.assertEqual([i["imdb"] for i in recent.items("series")], ["tt99999"])
+
+    def test_a_title_without_imdb_identifier_is_asked_again_later(self):
+        # Série toute récente : connue de TMDB, identifiant IMDb ajouté quelques jours plus tard.
+        self.use_api()
+        self.net.api["get_series"] = [{"name": "Damiens", "last_modified": "9", "tmdb": 9}]
+        self.net.no_imdb = True
+        recent = self.make()
+        self.assertTrue(recent.refresh())
+        self.assertEqual(recent.items("series"), [])
+        self.assertIn("sans identifiant IMDb", recent.explain("damiens"))
+        self.net.no_imdb = False
+        later = playlist.time.time() + playlist.UNKNOWN_TTL + 60
+        with unittest.mock.patch("time.time", return_value=later):
+            self.assertTrue(recent.refresh())
         self.assertEqual([i["imdb"] for i in recent.items("series")], ["tt99999"])
 
     def test_explain_says_what_becomes_of_a_title(self):

@@ -281,7 +281,7 @@ class RecentAdditions:
         media = "tv" if kind == "series" else "movie"
         imdb = self.finder._imdb_of(media, found["id"])
         if not imdb:
-            if f"{media}:{found['id']}" not in self.finder.imdb:
+            if f"{media}:{found['id']}" not in self.finder.without_imdb:
                 raise OSError("TMDB injoignable")  # pas de réponse, à ne pas prendre pour « aucun identifiant »
             return None
         return {"imdb": imdb, "type": kind,
@@ -469,8 +469,11 @@ class RecentAdditions:
                 rank = f"ajout n° {keys.index(key) + 1}" if key in keys else f"au-delà des {MAX_CANDIDATES} derniers ajouts"
                 day = time.strftime("%d/%m/%Y", time.localtime(entry["date"])) if entry["date"] else "date inconnue"
                 try:
+                    self.finder.without_imdb.clear()
                     item = self._search(kind, wanted)
-                    answer = f"{item['title']} ({item['imdb']})" if item else "inconnu de TMDB, ou sans identifiant IMDb"
+                    answer = (f"{item['title']} ({item['imdb']})" if item
+                              else "connu de TMDB, mais encore sans identifiant IMDb" if self.finder.without_imdb
+                              else "inconnu de TMDB")
                 except (OSError, ValueError, http.client.HTTPException) as e:
                     answer = f"TMDB n'a pas répondu ({type(e).__name__})"
                 out.append(f"{label} : {entry['name']} — {day}, {rank}\n    → {answer}")
