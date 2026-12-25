@@ -9,7 +9,22 @@ final class ScreenshotTests: XCTestCase {
     private var remote: XCUIRemote { XCUIRemote.shared }
 
     override nonisolated func setUpWithError() throws {
-        continueAfterFailure = true
+        // Chaque écran a son test et relance l'app : un échec ne prive pas des autres captures.
+        continueAfterFailure = false
+    }
+
+    private func launch(_ extra: [String] = []) {
+        app = XCUIApplication()
+        app.launchArguments = ["-uitest", "-demo"] + extra
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Continuer à regarder"].waitForExistence(timeout: 40), "accueil de démonstration absent")
+    }
+
+    /// Attend un élément ; à défaut, photographie l'écran pour comprendre.
+    private func require(_ element: XCUIElement, _ what: String, timeout: TimeInterval = 20) {
+        if element.waitForExistence(timeout: timeout) { return }
+        shot("echec-\(what)", wait: 0)
+        XCTFail("absent : \(what) (focus : \(focusedLabel()))")
     }
 
     private func press(_ button: XCUIRemote.Button, times: Int = 1, pause: TimeInterval = 0.5) {
@@ -33,6 +48,7 @@ final class ScreenshotTests: XCTestCase {
         while !tabBarHasFocus && n < 8 { press(.up); n += 1 }
         press(.left, times: 7, pause: 0.3)
         let target = app.tabBars.buttons[name]
+        require(target, "onglet-\(name)", timeout: 5)
         n = 0
         while !target.hasFocus && n < 8 { press(.right); n += 1 }
         Thread.sleep(forTimeInterval: 1.5)
@@ -57,92 +73,93 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
-    func testCaptureScreenshots() {
-        app = XCUIApplication()
-        app.launchArguments = ["-uitest", "-demo"]
-        app.launch()
-        XCTAssertTrue(app.staticTexts["Continuer à regarder"].waitForExistence(timeout: 30), "accueil de démonstration absent")
-        Thread.sleep(forTimeInterval: 6)  // images (dépôt GitHub) et bandeau
+    /// Descend ou monte jusqu'à la ligne dont le libellé commence ainsi.
+    @discardableResult private func focusRow(_ prefix: String, going direction: XCUIRemote.Button, limit: Int = 10) -> Bool {
+        var n = 0
+        while !focusedLabel().hasPrefix(prefix) && n < limit { press(direction, pause: 0.35); n += 1 }
+        return focusedLabel().hasPrefix(prefix)
+    }
 
-        // Accueil : bandeau du titre sélectionné, rangées.
+    func test1Accueil() {
+        launch()
+        Thread.sleep(forTimeInterval: 5)  // images (dépôt GitHub) et bandeau
         focusContent()
-        shot("01-accueil", wait: 6)
+        shot("01-accueil", wait: 4)
         press(.down, times: 2)
-        shot("02-accueil-rangees", wait: 4)
+        shot("02-accueil-rangees")
+        press(.down)
+        press(.right, times: 2)
+        shot("13-accueil-affiches")
+    }
 
-        // Fiche série (premier titre de « Continuer à regarder » : la série, regardée en dernier).
-        press(.up, times: 2)
-        press(.left, times: 3, pause: 0.3)
+    func test2FicheFilm() {
+        launch(["-openURL", "aurora://meta/movie/tt9900001"])
+        require(app.buttons["detail.play"], "fiche-film")
+        shot("05-fiche-film", wait: 5)
+        press(.down, times: 2)
+        shot("14-fiche-film-distribution", wait: 2)
+    }
+
+    func test3FicheSerieEtSources() {
+        launch(["-openURL", "aurora://meta/series/tt9910001"])
+        require(app.buttons["detail.play"], "fiche-serie")
+        shot("03-fiche-serie", wait: 5)
         press(.select)
-        if app.buttons["detail.play"].waitForExistence(timeout: 15) {
-            shot("03-fiche-serie", wait: 5)
-            // Sources de l'épisode, avec filtres.
-            press(.select)
-            if app.descendants(matching: .any)["source.0"].waitForExistence(timeout: 15) {
-                shot("04-sources", wait: 3)
-            }
-            press(.menu)
-            Thread.sleep(forTimeInterval: 1.5)
-        }
-        press(.menu)
-        Thread.sleep(forTimeInterval: 2)
+        require(app.descendants(matching: .any)["source.0"], "sources")
+        shot("04-sources")
+    }
 
-        // Fiche film (deuxième titre de « Continuer à regarder »).
-        press(.right)
-        press(.select)
-        if app.buttons["detail.play"].waitForExistence(timeout: 15) {
-            shot("05-fiche-film", wait: 5)
-            press(.menu)
-            Thread.sleep(forTimeInterval: 2)
-        }
-
-        // Films : fond immersif et grille.
+    func test4Onglets() {
+        launch()
         goToTab("Films")
         focusContent()
         press(.down, times: 2)
-        shot("06-films", wait: 4)
-
-        // Séries.
+        shot("06-films")
         goToTab("Séries")
         focusContent()
         press(.down, times: 2)
-        shot("07-series", wait: 4)
-
-        // Ma liste.
+        shot("07-series")
         goToTab("Ma liste")
         focusContent()
-        shot("08-ma-liste", wait: 4)
+        press(.down)
+        shot("08-ma-liste")
+    }
 
-        // Réglages, puis lecteur (clip de test embarqué) et panneau des pistes.
+    func test5Reglages() {
+        launch()
         goToTab("Réglages")
         focusContent()
         shot("09-reglages", wait: 2)
-        var guardCount = 0
-        while !focusedLabel().hasPrefix("Lecteur") && guardCount < 8 { press(.down); guardCount += 1 }
-        if focusedLabel().hasPrefix("Lecteur") {
+        for (page, name) in [("Addons", "15-reglages-addons"), ("Lecteur", "12-reglages-lecteur"),
+                             ("Bandes-annonces", "16-reglages-bandes-annonces")] {
+            XCTAssertTrue(focusRow(page, going: .down), "ligne introuvable : \(page) (focus : \(focusedLabel()))")
             press(.select)
             Thread.sleep(forTimeInterval: 1.5)
-            press(.down, times: 3)
-            shot("12-reglages-lecteur", wait: 1)
+            press(.down, times: 2)
+            shot(name, wait: 1)
             press(.menu)
             Thread.sleep(forTimeInterval: 1)
         }
-        guardCount = 0
-        while !focusedLabel().contains("Tester le lecteur") && guardCount < 8 { press(.up); guardCount += 1 }
+    }
+
+    /// Clip de test embarqué, puis panneau des pistes.
+    func test6Lecteur() {
+        launch()
+        goToTab("Réglages")
+        focusContent()
+        XCTAssertTrue(focusRow("Tester le lecteur", going: .up), "focus : \(focusedLabel())")
         press(.select)
-        if app.descendants(matching: .any)["test.h264"].waitForExistence(timeout: 10) {
-            guardCount = 0
-            while !focusedLabel().contains("H.264") && guardCount < 6 { press(.down); guardCount += 1 }
-            press(.select)
-            let milestone = app.staticTexts["player.milestone"]
-            if milestone.waitForExistence(timeout: 20) {
-                let playing = NSPredicate(format: "label CONTAINS[c] 'Lecture'")
-                _ = XCTWaiter.wait(for: [expectation(for: playing, evaluatedWith: milestone)], timeout: 40)
-                press(.up)
-                shot("10-lecteur", wait: 1)
-                press(.down)
-                shot("11-pistes", wait: 2)
-            }
-        }
+        require(app.descendants(matching: .any)["test.h264"], "clips-de-test")
+        var n = 0
+        while !focusedLabel().contains("H.264") && n < 6 { press(.down); n += 1 }
+        press(.select)
+        let milestone = app.staticTexts["player.milestone"]
+        require(milestone, "lecteur")
+        let playing = NSPredicate(format: "label CONTAINS[c] 'Lecture'")
+        _ = XCTWaiter.wait(for: [expectation(for: playing, evaluatedWith: milestone)], timeout: 40)
+        press(.up)
+        shot("10-lecteur", wait: 1)
+        press(.down)
+        shot("11-pistes", wait: 2)
     }
 }
