@@ -51,12 +51,30 @@ workflows:
           echo "Aurora $MARKETING (build $AURORA_BUILD) — commit ${CM_COMMIT:0:8}"
           xcodebuild -version
 
+      # À part des tests : un téléchargement raté n'est pas un test en échec.
+      - name: Outils Python
+        script: |
+          python3 --version
+          python3 -m venv /tmp/venv
+          for i in 1 2 3; do
+            /tmp/venv/bin/pip install "pillow==11.0.0" > /tmp/python.log 2>&1 && exit 0
+            sleep 10
+          done
+          tail -n 40 /tmp/python.log
+          # Lisible sans compte Codemagic ; aucune donnée privée dans ces journaux.
+          GH_TOKEN="$GITHUB_TOKEN" gh release upload screenshots /tmp/python.log --repo popolski/aurora-tv --clobber || true
+          exit 1
+
       - name: Tests du service du NAS (Python)
         script: |
-          python3 -m venv /tmp/venv
-          /tmp/venv/bin/pip install --quiet "pillow==11.0.0"
           cd trailer-server
-          /tmp/venv/bin/python -m unittest test_server test_topshelf test_localize test_discovery test_playlist test_playlist_addon
+          if ! /tmp/venv/bin/python -m unittest test_server test_topshelf test_localize test_discovery \
+              test_playlist test_playlist_addon > /tmp/python.log 2>&1; then
+            cat /tmp/python.log
+            GH_TOKEN="$GITHUB_TOKEN" gh release upload screenshots /tmp/python.log --repo popolski/aurora-tv --clobber || true
+            exit 1
+          fi
+          tail -n 3 /tmp/python.log
 
       - name: Tests LanterneCore (swift test)
         script: |
