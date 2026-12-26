@@ -50,7 +50,8 @@ struct SourcesView: View {
         .onChange(of: app.libraryRevision) { _, _ in
             Task { await model.refreshPosition(app: app) }
         }
-        .onDisappear { model.cancel() }
+        // Pas pendant la lecture : au retour, la liste serait restée incomplète.
+        .onDisappear { if app.playback == nil { model.cancel() } }
         .onChange(of: model.isFinished) { _, finished in
             guard finished, let best = model.autoPlayCandidate(settings: app.settings) else { return }
             play(best)

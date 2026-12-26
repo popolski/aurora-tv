@@ -56,6 +56,7 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
     @State private var tab: RootTab = .home
     @State private var paths: [RootTab: NavigationPath] = [:]
+    @State private var didOpenLaunchURL = false
 
     var body: some View {
         TabView(selection: $tab) {
@@ -79,7 +80,9 @@ struct RootView: View {
         // Mode démonstration : `-openURL aurora://…` ouvre directement un écran (captures de la CI,
         // sans la confirmation système qu'impose l'ouverture d'un lien depuis l'extérieur).
         .task {
-            guard model.isDemo, let url = Self.launchURL else { return }
+            // Une seule fois : cette tâche est relancée quand le lecteur se referme.
+            guard model.isDemo, !didOpenLaunchURL, let url = Self.launchURL else { return }
+            didOpenLaunchURL = true
             // Laisse les addons de démonstration se charger avant d'ouvrir l'écran.
             try? await Task.sleep(nanoseconds: 4_000_000_000)
             open(url)
