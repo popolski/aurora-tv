@@ -23,6 +23,9 @@ final class SourcesModel {
     private(set) var isFinished = false
     private(set) var previousFingerprint: String?
     private(set) var previousFile: String?
+    /// Où commencera la prochaine source choisie (`nil` : au début).
+    private(set) var startPosition: TimeInterval?
+    @ObservationIgnored private let openedAt = Date()
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var autoPlayDone = false
     @ObservationIgnored private let log = LogChannel("sources")
@@ -116,8 +119,16 @@ final class SourcesModel {
         }
     }
 
-    func playbackContext(for source: RankedSource, settings: AppSettings) -> PlaybackContext {
-        PlaybackContext(meta: request.meta, videoID: request.videoID, video: request.video, source: source,
-                        startPosition: request.startPosition, alternatives: ranked(settings: settings))
+    /// Depuis le début : seul compte ce qui a été regardé depuis l'ouverture de cette liste.
+    func refreshPosition(app: AppModel) async {
+        startPosition = await app.library.resumePosition(itemID: request.meta.id, videoID: request.videoID,
+                                                         recordedAfter: request.start == .beginning ? openedAt : nil)
+    }
+
+    /// La position est relue ici, à chaque lancement : une source essayée entre-temps l'a fait avancer.
+    func playbackContext(for source: RankedSource, app: AppModel) async -> PlaybackContext {
+        await refreshPosition(app: app)
+        return PlaybackContext(meta: request.meta, videoID: request.videoID, video: request.video, source: source,
+                               startPosition: startPosition, alternatives: ranked(settings: app.settings))
     }
 }

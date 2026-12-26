@@ -58,7 +58,7 @@ flaggedWatched, duration, video_id, watched, noNotif}` (durées en millisecondes
 **Tout champ inconnu est conservé et renvoyé à l'identique** lors d'un envoi.
 
 Règles reprises de stremio-core : « vu » au-delà de 70 % de temps réellement regardé, générique à
-90 %, « Continuer » si `(!removed || temp) && timeOffset > 0`, épisode suivant avec
+90 % (Aurora ajoute : et moins de dix minutes restantes), « Continuer » si `(!removed || temp) && timeOffset > 0`, épisode suivant avec
 `timeOffset = 1`, synchronisation des éléments non supprimés ou supprimés depuis moins d'un an.
 
 Le champ `state.watched` (épisodes vus) est un bitfield compressé

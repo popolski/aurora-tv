@@ -211,12 +211,14 @@ final class AppModel {
     }
 
     func refreshOnForeground() async {
-        guard isBootstrapped, session != nil, Date().timeIntervalSince(lastForegroundSync) > 15 * 60 else { return }
+        // Une minute : la position laissée sur un autre appareil est là dès le retour dans l'app.
+        guard isBootstrapped, session != nil, Date().timeIntervalSince(lastForegroundSync) > 60 else { return }
         lastForegroundSync = Date()
         await account.syncAll()
     }
 
     func flushPersistentState() async {
+        await PlayerPresenter.savePosition()
         await library.flush()
     }
 

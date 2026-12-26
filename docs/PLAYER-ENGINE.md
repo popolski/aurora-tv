@@ -141,6 +141,7 @@ HEVC 10 bits + E-AC-3/AAC + SRT/ASS en MKV, et H.264 + DTS en MKV.
 | Vue de capture de la télécommande **sœur** des surcouches | sinon le panneau des pistes ne peut pas prendre le focus |
 | Menu : panneau → interface → sortie | build 8 : Menu dans le panneau quittait le film ; cause trouvée après le build 113 : sans élément sélectionné, le geste retour de tvOS passait avant l'app |
 | Saut au relâchement, défilement accéléré à l'appui maintenu (×8 → ×128) | demande après le build 17 ; la vidéo n'est pas accélérée : la cible avance et la lecture reprend au relâchement, ce qui marche avec les deux moteurs |
+| Position tenue par `PlaybackPosition`, pas par l'horloge du moteur | après le build 115 : le film repartait de zéro en changeant de source ou après une coupure. L'horloge revient à zéro pendant une ouverture et après une panne ; la liste des sources gardait la position lue à son ouverture. La position ne recule plus que sur demande, rien n'est enregistré tant qu'elle n'est pas rejointe, et elle est relue dans la bibliothèque au lancement de chaque source |
 | Touches ⏪/⏩ via `MPRemoteCommandCenter` | ces touches (télécommande de TV en HDMI-CEC, iPhone) n'arrivent pas comme des appuis |
 | Encart « Épisode suivant » au début du générique | demande au build 8 ; si TheIntroDB connaît le début du générique, l'encart apparaît à ce moment-là |
 | « Passer l'intro » : bouton plutôt que saut automatique par défaut | les minutages communautaires dépendent de la version du fichier |

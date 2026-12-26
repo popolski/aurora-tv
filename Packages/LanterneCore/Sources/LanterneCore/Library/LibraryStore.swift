@@ -28,7 +28,6 @@ public struct LibraryMetaRef: Sendable, Hashable {
 /// pour ne pas solliciter le stockage pendant la lecture.
 public actor LibraryStore {
     public static let watchedThreshold = 0.7
-    public static let creditsThreshold = 0.9
 
     private var items: [String: LibraryItem] = [:]
     private var dirty: Set<String> = []
@@ -36,6 +35,8 @@ public actor LibraryStore {
     /// Fichier (nom et taille) de la dernière source, quand l'addon le donne.
     private var lastStreamFiles: [String: String] = [:]
     private var lastStreamOrder: [String] = []
+    /// Position de chaque vidéo : Stremio n'en garde qu'une par titre, celle du dernier épisode lancé.
+    private var positions: [String: VideoPosition] = [:]
     private let file: any KeyValueStore
     private let mirror: any KeyValueStore
     private let saveDelay: TimeInterval
@@ -47,6 +48,8 @@ public actor LibraryStore {
     static let mirrorKey = "library.mirror.v1"
     static let dirtyKey = "library.dirty.v1"
     static let streamsKey = "library.lastStreams.v1"
+    static let positionsKey = "library.positions.v1"
+    static let positionsLimit = 300
     static let mirrorLimit = 150
 
     public init(file: any KeyValueStore, mirror: any KeyValueStore, saveDelay: TimeInterval = 2) {
@@ -65,6 +68,15 @@ public actor LibraryStore {
             self.lastStreamFiles = streams.files ?? [:]
             self.lastStreamOrder = streams.order
         }
+        self.positions = mirror.decode([String: VideoPosition].self, forKey: Self.positionsKey) ?? [:]
+    }
+
+    /// Durées en millisecondes, comme dans `WatchState`.
+    struct VideoPosition: Codable {
+        var itemID: String
+        var offset: Int64
+        var duration: Int64
+        var at: Date
     }
 
     struct LastStreams: Codable {
@@ -104,12 +116,38 @@ public actor LibraryStore {
     }
 
     /// Position de reprise (secondes) pour une vidéo, si elle est significative.
-    public func resumePosition(itemID: String, videoID: String) -> TimeInterval? {
-        guard let item = items[itemID], item.state.videoID == videoID else { return nil }
-        let offset = item.state.timeOffset
-        guard offset > 5_000 else { return nil }
-        if item.state.duration > 0, Double(offset) > Double(item.state.duration) * Self.creditsThreshold { return nil }
-        return TimeInterval(offset) / 1000
+    /// - Parameter recordedAfter: ne compter que ce qui a été regardé depuis cette date
+    ///   (« Reprendre depuis le début », puis une autre source).
+    public func resumePosition(itemID: String, videoID: String, recordedAfter date: Date? = nil) -> TimeInterval? {
+        let item = items[itemID]
+        guard item?.type != ContentType.tv, item?.type != ContentType.channel else { return nil }
+        let own = positions[videoID].flatMap { $0.itemID == itemID ? $0 : nil }
+        if let date {
+            return own.flatMap { $0.at >= date ? Self.resumable(offset: $0.offset, duration: $0.duration) : nil }
+        }
+        // L'état synchronisé fait foi pour la vidéo en cours : un autre appareil a pu l'avancer.
+        // 1 ms (convention Stremio) : épisode suivant à commencer, peut-être déjà entamé ici.
+        if let state = item?.state, state.videoID == videoID || item?.type == ContentType.movie, state.timeOffset != 1 {
+            return Self.resumable(offset: state.timeOffset, duration: state.duration)
+        }
+        return own.flatMap { Self.resumable(offset: $0.offset, duration: $0.duration) }
+    }
+
+    private static func resumable(offset: Int64, duration: Int64) -> TimeInterval? {
+        let position = TimeInterval(offset) / 1000
+        guard position > PlaybackPosition.significant,
+              !PlaybackPosition.isFinished(position: position, duration: TimeInterval(duration) / 1000) else { return nil }
+        return position
+    }
+
+    /// Part vue de chaque vidéo commencée et non terminée d'un titre.
+    public func progress(itemID: String) -> [String: Double] {
+        var out: [String: Double] = [:]
+        for (id, p) in positions where p.itemID == itemID && p.duration > 0 {
+            if Self.resumable(offset: p.offset, duration: p.duration) != nil { out[id] = Double(p.offset) / Double(p.duration) }
+        }
+        if let state = items[itemID]?.state, let id = state.videoID, state.timeOffset > 1 { out[id] = state.progress }
+        return out
     }
 
     public func watchedVideoIDs(itemID: String, videos: [MetaVideo]) -> Set<String> {
@@ -144,6 +182,7 @@ public actor LibraryStore {
     public func dismissFromContinueWatching(_ id: String, now: Date = Date()) {
         guard var item = items[id] else { return }
         item.state.timeOffset = 0
+        forgetPositions(itemID: id, videoID: item.type == ContentType.movie ? nil : item.state.videoID)
         commit(item, now: now)
     }
 
@@ -156,18 +195,27 @@ public actor LibraryStore {
                                played: TimeInterval, videos: [MetaVideo] = [], now: Date = Date()) {
         var item = items[meta.id] ?? LibraryItem(id: meta.id, type: meta.type, name: meta.name, ctime: now, mtime: now)
         apply(meta, to: &item)
-        item.state.lastWatched = now
         if item.state.videoID != videoID {
+            // L'épisode quitté peut avoir été commencé sur un autre appareil : sa position n'est qu'ici.
+            if let previous = item.state.videoID, positions[previous] == nil,
+               Self.resumable(offset: item.state.timeOffset, duration: item.state.duration) != nil {
+                remember(VideoPosition(itemID: meta.id, offset: item.state.timeOffset, duration: item.state.duration,
+                                       at: item.state.lastWatched ?? now), videoID: previous)
+            }
+            item.state.duration = 0
             item.state.overallTimeWatched += item.state.timeWatched
             item.state.timeWatched = 0
             item.state.flaggedWatched = 0
             item.state.videoID = videoID
         }
+        item.state.lastWatched = now
         let playedMs = Int64(max(0, min(played, 3600)) * 1000)
         item.state.timeWatched += playedMs
         item.state.overallTimeWatched += playedMs
         item.state.timeOffset = Int64(max(0, position) * 1000)
         if duration.isFinite, duration > 0 { item.state.duration = Int64(duration * 1000) }
+        remember(VideoPosition(itemID: meta.id, offset: item.state.timeOffset, duration: item.state.duration, at: now),
+                 videoID: videoID)
 
         if item.state.flaggedWatched == 0, item.state.duration > 0,
            Double(item.state.timeWatched) > Double(item.state.duration) * Self.watchedThreshold {
@@ -185,9 +233,9 @@ public actor LibraryStore {
     public func finishPlayback(_ meta: LibraryMetaRef, videoID: String, position: TimeInterval, duration: TimeInterval,
                                nextVideoID: String?, ended: Bool, now: Date = Date()) {
         guard var item = items[meta.id], item.state.videoID == videoID else { return }
-        let reachedCredits = ended || (duration > 0 && position > duration * Self.creditsThreshold)
-        guard reachedCredits else { return }
+        guard ended || PlaybackPosition.isFinished(position: position, duration: duration) else { return }
         item.state.timeOffset = 0
+        forgetPositions(itemID: meta.id, videoID: videoID)
         if let next = nextVideoID {
             advance(&item, to: next)
         }
@@ -202,6 +250,7 @@ public actor LibraryStore {
             item.state.timesWatched += 1
             item.state.lastWatched = now
             item.state.timeOffset = 0
+            forgetPositions(itemID: meta.id, videoID: nil)
         } else {
             item.state.timesWatched = 0
             item.state.flaggedWatched = 0
@@ -215,6 +264,7 @@ public actor LibraryStore {
         apply(meta, to: &item)
         setBit(&item, videoID: videoID, watched: watched, videos: videos)
         if watched {
+            forgetPositions(itemID: meta.id, videoID: videoID)
             item.state.lastWatched = max(item.state.lastWatched ?? now, now)
             if item.state.videoID == videoID || item.state.videoID == nil {
                 let watchedSet = watchedIDs(item, videos: videos)
@@ -253,10 +303,12 @@ public actor LibraryStore {
         lastStreams.removeAll()
         lastStreamFiles.removeAll()
         lastStreamOrder.removeAll()
+        positions.removeAll()
         file.set(nil, forKey: Self.fileKey)
         mirror.set(nil, forKey: Self.mirrorKey)
         mirror.set(nil, forKey: Self.dirtyKey)
         mirror.set(nil, forKey: Self.streamsKey)
+        mirror.set(nil, forKey: Self.positionsKey)
         notify()
     }
 
@@ -350,9 +402,22 @@ public actor LibraryStore {
         mirror.encode(Array(recent), forKey: Self.mirrorKey)
         mirror.encode(Array(dirty), forKey: Self.dirtyKey)
         mirror.encode(LastStreams(map: lastStreams, order: lastStreamOrder, files: lastStreamFiles), forKey: Self.streamsKey)
+        mirror.encode(positions, forKey: Self.positionsKey)
     }
 
     // MARK: Interne
+
+    private func remember(_ position: VideoPosition, videoID: String) {
+        positions[videoID] = position
+        if positions.count > Self.positionsLimit, let oldest = positions.min(by: { $0.value.at < $1.value.at })?.key {
+            positions.removeValue(forKey: oldest)
+        }
+    }
+
+    /// `videoID` absent : toutes les vidéos du titre.
+    private func forgetPositions(itemID: String, videoID: String?) {
+        positions = positions.filter { !($0.value.itemID == itemID && (videoID == nil || $0.key == videoID)) }
+    }
 
     private func apply(_ meta: LibraryMetaRef, to item: inout LibraryItem) {
         if !meta.name.isEmpty { item.name = meta.name }

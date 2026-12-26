@@ -25,6 +25,17 @@ struct PlayerOverlay: View {
             }
             #endif
             statusLayer
+            if let notice = session.resumeNotice {
+                Label(notice, systemImage: "clock.arrow.circlepath")
+                    .font(.manrope(24, .bold)).foregroundStyle(.white)
+                    .multilineTextAlignment(.leading)
+                    .padding(.horizontal, 30).padding(.vertical, 18)
+                    .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Theme.backgroundDeep.opacity(0.86)))
+                    .frame(maxWidth: 1100)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .padding(.top, 170)
+                    .transition(.opacity)
+            }
             if session.stillWatchingPrompt {
                 StillWatchingCard(session: session)
                     .transition(.opacity)
@@ -58,6 +69,7 @@ struct PlayerOverlay: View {
         .animation(.easeInOut(duration: 0.25), value: session.panel)
         .animation(.easeInOut(duration: 0.3), value: session.upNext?.id)
         .animation(.easeInOut(duration: 0.3), value: session.activeSkip)
+        .animation(.easeInOut(duration: 0.3), value: session.resumeNotice)
         .animation(.easeInOut(duration: 0.3), value: session.stillWatchingPrompt)
         .animation(.linear(duration: 0.25), value: session.sleepFade)
         .ignoresSafeArea()
@@ -198,6 +210,9 @@ private struct StartingView: View {
         VStack(spacing: 26) {
             ProgressView().scaleEffect(1.8).tint(Theme.accent)
             Text(message).font(.sectionTitle).foregroundStyle(.white)
+            if let start = session.startsAt {
+                Text("Reprise à \(TimeFormat.clock(start))").font(.meta).foregroundStyle(Theme.textSecondary)
+            }
             if let notice = session.fallbackNotice {
                 Text(notice).font(.meta).foregroundStyle(Theme.accent).multilineTextAlignment(.center)
             }

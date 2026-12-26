@@ -315,6 +315,9 @@ extension PlayerViewController: UIGestureRecognizerDelegate {
 enum PlayerPresenter {
     private static weak var current: PlayerViewController?
 
+    /// Écrit la position de la lecture en cours, s'il y en a une.
+    static func savePosition() async { await current?.session.savePosition() }
+
     static func present(_ context: PlaybackContext, app: AppModel) {
         guard current == nil, let presenter = ScreenPresenter.topViewController() else {
             LogChannel("player").warning("présentation du lecteur impossible (déjà ouvert ou fenêtre absente)")

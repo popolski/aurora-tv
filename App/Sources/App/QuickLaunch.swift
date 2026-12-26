@@ -17,6 +17,7 @@ final class QuickLaunch {
     private(set) var meta: MetaItem
     private(set) var phase: Phase = .searching("Ouverture…")
     private(set) var request: SourcesRoute?
+    private(set) var resumePosition: TimeInterval?
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private let log = LogChannel("lecture")
 
@@ -30,12 +31,15 @@ final class QuickLaunch {
             self.phase = .searching("Recherche de la source…")
             let sources = SourcesModel(request: request)
             sources.load(app: app)
+            await sources.refreshPosition(app: app)
+            self.resumePosition = sources.startPosition
             let started = Date()
             while !Task.isCancelled {
                 let waited = Date().timeIntervalSince(started)
                 if let source = sources.directChoice(settings: app.settings, waited: waited) {
                     self.log.info("source \(source.addonName) choisie en \(String(format: "%.1f", waited)) s\(sources.isPrevious(source) ? " (la même que la dernière fois)" : "")")
-                    var context = sources.playbackContext(for: source, settings: app.settings)
+                    var context = await sources.playbackContext(for: source, app: app)
+                    guard !Task.isCancelled else { return }
                     if !sources.isFinished { context.lateAlternatives = sources.remaining(settings: app.settings) }
                     onReady(context)
                     return
@@ -56,7 +60,7 @@ final class QuickLaunch {
         task = nil
     }
 
-    /// Fiche complète (épisodes, titre), puis vidéo à lire et position de reprise.
+    /// Fiche complète (épisodes, titre), puis vidéo à lire.
     private func makeRequest(app: AppModel) async -> SourcesRoute? {
         let preview = meta
         let aggregator = app.aggregator, addons = app.addons
@@ -71,8 +75,7 @@ final class QuickLaunch {
             phase = .failed("Aucun épisode disponible pour cette série.")
             return nil
         }
-        let position = await app.library.resumePosition(itemID: meta.id, videoID: target.videoID)
-        return SourcesRoute(meta: meta, videoID: target.videoID, video: target.video, startPosition: position, autoPlay: false)
+        return SourcesRoute(meta: meta, videoID: target.videoID, video: target.video, autoPlay: false)
     }
 }
 
@@ -135,7 +138,7 @@ struct LaunchView: View {
         }
     }
 
-    private var resume: String? { launch.request?.startPosition.map(TimeFormat.clock) }
+    private var resume: String? { launch.resumePosition.map(TimeFormat.clock) }
 
     @ViewBuilder private var buttons: some View {
         HStack(spacing: 20) {

@@ -17,10 +17,17 @@ nonisolated struct SourcesRoute: Hashable {
     var meta: MetaItem
     var videoID: String
     var video: MetaVideo?
-    /// Position de départ choisie sur la fiche (`nil` = début).
-    var startPosition: TimeInterval?
+    /// La position elle-même est lue au lancement d'une source, jamais à l'ouverture de la liste :
+    /// on peut y revenir après avoir regardé une partie du film.
+    var start: PlaybackStart = .resume
     /// Lancer automatiquement la meilleure source (réglage).
     var autoPlay: Bool
+}
+
+nonisolated enum PlaybackStart: Hashable {
+    case resume
+    /// « Reprendre depuis le début ».
+    case beginning
 }
 
 nonisolated enum RootTab: Hashable, CaseIterable, Identifiable {
@@ -95,9 +102,7 @@ struct RootView: View {
         var path = NavigationPath()
         path.append(Route.meta(preview))
         if link.action == .play, link.type == ContentType.movie {
-            let item = model.continueWatching.first { $0.id == link.id }
-            let resume = item.map { TimeInterval($0.state.timeOffset) / 1000 }.flatMap { $0 > 30 ? $0 : nil }
-            path.append(Route.sources(SourcesRoute(meta: preview, videoID: link.id, video: nil, startPosition: resume,
+            path.append(Route.sources(SourcesRoute(meta: preview, videoID: link.id, video: nil,
                                                    autoPlay: model.settings.sources.autoPlay)))
         }
         tab = .home

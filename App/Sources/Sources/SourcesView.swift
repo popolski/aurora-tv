@@ -42,11 +42,18 @@ struct SourcesView: View {
             didAutoFocus = true
             focusedSource = first
         }
-        .task { model.load(app: app) }
+        .task {
+            model.load(app: app)
+            await model.refreshPosition(app: app)
+        }
+        // De retour du lecteur : l'en-tête annonce la nouvelle position.
+        .onChange(of: app.libraryRevision) { _, _ in
+            Task { await model.refreshPosition(app: app) }
+        }
         .onDisappear { model.cancel() }
         .onChange(of: model.isFinished) { _, finished in
             guard finished, let best = model.autoPlayCandidate(settings: app.settings) else { return }
-            app.play(model.playbackContext(for: best, settings: app.settings))
+            play(best)
         }
         .alert("Source non lisible", isPresented: Binding(get: { unplayableMessage != nil }, set: { if !$0 { unplayableMessage = nil } })) {
             Button("OK", role: .cancel) { unplayableMessage = nil }
@@ -92,7 +99,7 @@ struct SourcesView: View {
             if let code = video.episodeCode { parts.append(code) }
             if !video.title.isEmpty { parts.append(video.title) }
         }
-        if let start = model.request.startPosition { parts.append("reprise à \(TimeFormat.clock(start))") }
+        if let start = model.startPosition { parts.append("reprise à \(TimeFormat.clock(start))") }
         return parts.joined(separator: " · ")
     }
 
@@ -172,7 +179,11 @@ struct SourcesView: View {
             unplayableMessage = reason
             return
         }
-        app.play(model.playbackContext(for: source, settings: app.settings))
+        play(source)
+    }
+
+    private func play(_ source: RankedSource) {
+        Task { app.play(await model.playbackContext(for: source, app: app)) }
     }
 }
 

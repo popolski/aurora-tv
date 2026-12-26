@@ -69,6 +69,10 @@ Pour chaque ligne, comparer « Annoncé » et « Détecté » dans Informations.
 | D5 | Marquer un épisode vu (appui long) : coche affichée ; reprise proposée sur le suivant | |
 | D6 | Connecté : la progression apparaît dans l'application Stremio officielle (autre appareil) | |
 | D7 | Connecté : un épisode marqué vu dans Stremio officiel apparaît coché dans Lanterne | |
+| D8 | Film lancé depuis le début, dix minutes regardées, retour à la liste, autre source : même position | |
+| D9 | Pendant un film : panneau › Sources › autre source : même position | |
+| D10 | Wi-Fi coupé en plein film, puis « Réessayer » : même position | |
+| D11 | Épisode laissé à la moitié, un autre commencé, retour au premier : même position | |
 
 ## E. Navigation
 

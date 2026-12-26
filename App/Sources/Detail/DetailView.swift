@@ -207,8 +207,7 @@ struct DetailView: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 20) {
                 if let videoID = detail.targetVideoID {
-                    NavigationLink(value: Route.sources(sourcesRoute(videoID: videoID, video: detail.targetVideo,
-                                                                     start: detail.resumePosition))) {
+                    NavigationLink(value: Route.sources(sourcesRoute(videoID: videoID, video: detail.targetVideo))) {
                         Label {
                             HStack(spacing: 12) {
                                 Text(playLabel)
@@ -226,7 +225,7 @@ struct DetailView: View {
                     if detail.resumePosition != nil {
                         // Boutons ronds (légende au focus) : « Reprendre S02E03 · reste 32 min »
                         // garde ainsi toute sa place.
-                        NavigationLink(value: Route.sources(sourcesRoute(videoID: videoID, video: detail.targetVideo, start: nil))) {
+                        NavigationLink(value: Route.sources(sourcesRoute(videoID: videoID, video: detail.targetVideo, start: .beginning))) {
                             Image(systemName: "arrow.counterclockwise")
                         }
                         .buttonStyle(CircleButtonStyle())
@@ -292,8 +291,8 @@ struct DetailView: View {
         }
     }
 
-    private func sourcesRoute(videoID: String, video: MetaVideo?, start: TimeInterval?) -> SourcesRoute {
-        SourcesRoute(meta: meta, videoID: videoID, video: video, startPosition: start, autoPlay: app.settings.sources.autoPlay)
+    private func sourcesRoute(videoID: String, video: MetaVideo?, start: PlaybackStart = .resume) -> SourcesRoute {
+        SourcesRoute(meta: meta, videoID: videoID, video: video, start: start, autoPlay: app.settings.sources.autoPlay)
     }
 
     // MARK: Panneau des épisodes (série)
@@ -353,8 +352,7 @@ struct DetailView: View {
                                            isWatched: detail.watched.contains(video.id),
                                            isNext: video.id == detail.targetVideo?.id,
                                            progress: detail.progress(for: video),
-                                           route: .sources(sourcesRoute(videoID: video.id, video: video,
-                                                                        start: video.id == detail.targetVideo?.id ? detail.resumePosition : nil)),
+                                           route: .sources(sourcesRoute(videoID: video.id, video: video)),
                                            onToggleWatched: { watched in detail.setWatched(watched, video: video, app: app) })
                                     .id(video.id)
                             }

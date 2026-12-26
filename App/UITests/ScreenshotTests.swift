@@ -188,8 +188,8 @@ final class ScreenshotTests: XCTestCase {
     private var panel: XCUIElement { app.buttons["Minuteur"] }
 
     /// « Reprendre », puis la première source si la liste s'affiche.
-    private func openPlayer() {
-        launch(["-lecteur-factice", "-openURL", "aurora://meta/movie/tt9900001"])
+    private func openPlayer(_ extra: [String] = []) {
+        launch(["-lecteur-factice", "-openURL", "aurora://meta/movie/tt9900001"] + extra)
         require(app.buttons["detail.play"], "fiche-film")
         Thread.sleep(forTimeInterval: 2)
         var n = 0
@@ -254,6 +254,83 @@ final class ScreenshotTests: XCTestCase {
         let left = !player.exists && app.state == .runningForeground
         note("Menu, plus rien à fermer : \(left ? "film fermé, retour à Aurora" : "ÉCHEC")")
         if !left { problems.append("Menu ne revient pas à Aurora (app au premier plan : \(app.state == .runningForeground))") }
+        finish()
+    }
+
+    // MARK: Reprise
+
+    /// Position affichée par le lecteur, en secondes.
+    private func position() -> Int? {
+        press(.up, pause: 0.6)
+        let clock = app.staticTexts.matching(NSPredicate(format: "label MATCHES '[0-9]+(:[0-9]{2})+'")).firstMatch
+        guard clock.waitForExistence(timeout: 5) else { return nil }
+        return clock.label.split(separator: ":").reduce(0) { $0 * 60 + (Int($1) ?? 0) }
+    }
+
+    /// Une minute et demie plus loin, comme si l'on avait regardé.
+    private func watchFurther() -> Int {
+        press(.right, times: 9, pause: 0.35)
+        Thread.sleep(forTimeInterval: 1)
+        return position() ?? 0
+    }
+
+    private func closePlayer() {
+        var n = 0
+        while player.exists && n < 5 { press(.menu, pause: 1.5); n += 1 }
+    }
+
+    private func check(_ situation: String, left: Int, now: Int?) {
+        let ok = now.map { $0 >= left - 10 && $0 <= left + 40 } ?? false
+        note("Reprise, \(situation) : quitté à \(left) s, repris à \(now.map(String.init) ?? "?") s : \(ok ? "OK" : "ÉCHEC")")
+        if !ok { problems.append("reprise, \(situation) : \(left) s puis \(now.map(String.init) ?? "?") s") }
+    }
+
+    /// Film lancé depuis le début, quitté, puis repris avec une autre source de la même liste.
+    func test7RepriseAutreSource() {
+        launch(["-lecteur-factice", "-openURL", "aurora://meta/movie/tt9900001"])
+        require(app.buttons["detail.play"], "fiche-film")
+        Thread.sleep(forTimeInterval: 2)
+        press(.right)
+        if focusedLabel() != "Reprendre depuis le début" { problems.append("bouton du début introuvable (focus : \(focusedLabel()))") }
+        press(.select, pause: 4)
+        press(.select, pause: 2)
+        require(player, "lecteur", timeout: 10)
+        var left = watchFurther()
+        closePlayer()
+        shot("21-sources-au-retour", wait: 1)
+        press(.down)
+        press(.select, pause: 2)
+        require(player, "lecteur-autre-source", timeout: 10)
+        check("autre source choisie dans la liste", left: left, now: position())
+
+        // Même chose sans quitter le film, par le panneau.
+        left = watchFurther()
+        openPanel()
+        press(.right)
+        press(.select, pause: 1)
+        press(.down)
+        press(.select, pause: 2)
+        check("autre source choisie pendant le film", left: left, now: position())
+        finish()
+    }
+
+    /// Coupure en plein film, puis « Réessayer ».
+    func test8RepriseApresPanne() {
+        openPlayer(["-panne"])
+        let left = watchFurther()
+        let retry = app.buttons["Réessayer"]
+        require(retry, "ecran-de-panne", timeout: 25)
+        shot("22-panne", wait: 0.5)
+        press(.select, pause: 2)
+        check("après une coupure", left: left, now: position())
+        finish()
+    }
+
+    /// Source qui commence au début alors qu'une position était demandée.
+    func test9RepriseDepartIgnore() {
+        openPlayer(["-depart-ignore"])
+        Thread.sleep(forTimeInterval: 8)
+        check("départ ignoré par la source", left: 3100, now: position())
         finish()
     }
 }

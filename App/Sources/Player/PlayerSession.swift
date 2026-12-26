@@ -30,6 +30,10 @@ final class PlayerSession {
     private(set) var engineName = ""
     /// Essai automatique d'une autre source en cours (affiché pendant l'ouverture).
     private(set) var fallbackNotice: String?
+    /// Position demandée à la source en cours d'ouverture (affichée pendant l'attente).
+    private(set) var startsAt: TimeInterval?
+    /// La source ne sait pas reprendre à la position voulue (affiché quelques secondes).
+    private(set) var resumeNotice: String?
     private(set) var nextEpisode: MetaVideo?
     private(set) var nextCountdown: Int?
     /// Fin d'un film (ou d'une série) : suite de la saga ou titre proche, disponible avec les addons.
@@ -74,6 +78,10 @@ final class PlayerSession {
     @ObservationIgnored private var ticker: Task<Void, Never>?
     @ObservationIgnored private var auxTask: Task<Void, Never>?
     @ObservationIgnored private var openedAt = Date()
+    /// Où en est la vidéo : seule référence pour reprendre et pour enregistrer (l'horloge du moteur
+    /// revient à zéro pendant une ouverture ou après une panne).
+    @ObservationIgnored private var resume: PlaybackPosition
+    @ObservationIgnored private var resumeNoticeEnd = Date.distantPast
     @ObservationIgnored private var lastPosition: TimeInterval?
     @ObservationIgnored private var lastTick = Date()
     @ObservationIgnored private var playedSinceRecord: TimeInterval = 0
@@ -111,6 +119,7 @@ final class PlayerSession {
     init(context: PlaybackContext, app: AppModel) {
         self.context = context
         self.app = app
+        self.resume = PlaybackPosition(startingAt: context.startPosition)
         self.subtitleDelay = app.settings.languages.subtitleDelay
         self.languagePrefs = app.settings.languages
         self.stillWatching = StillWatchingCounter(limit: app.settings.playback.stillWatchingAfter)
@@ -199,6 +208,9 @@ final class PlayerSession {
         playedSinceRecord = 0
         lastRecord = Date()
         openedAt = Date()
+        resume.reopen()
+        startsAt = resume.start
+        resumeNotice = nil
         status = .starting("Ouverture de la source…")
         chromeVisible = true
         panel = nil
@@ -253,12 +265,12 @@ final class PlayerSession {
             if let sub = test.subtitleURL {
                 subs.append(SubtitleItem(id: "local", lang: "fre", url: sub, label: "Français (externe)", addonName: "Test"))
             }
-            return EngineLoadRequest(url: url, headers: [:], startPosition: context.startPosition, preferredAudioLanguages: audioLangs,
+            return EngineLoadRequest(url: url, headers: [:], startPosition: resume.start, preferredAudioLanguages: audioLangs,
                                      matchContent: prefs.playback.matchContent, panelSupportsDolbyVision: prefs.playback.panelSupportsDolbyVision,
                                      externalSubtitles: subs)
         }
         guard let playable = context.source?.playability.playable else { return nil }
-        return EngineLoadRequest(url: playable.url, headers: playable.headers, startPosition: context.startPosition,
+        return EngineLoadRequest(url: playable.url, headers: playable.headers, startPosition: resume.start,
                                  preferredAudioLanguages: audioLangs, matchContent: prefs.playback.matchContent,
                                  panelSupportsDolbyVision: prefs.playback.panelSupportsDolbyVision,
                                  externalSubtitles: Array((context.source?.stream.subtitles ?? []).prefix(10)))
@@ -300,6 +312,7 @@ final class PlayerSession {
         if s.firstFrameReady { milestones.mark(.firstFramePresented, at: now) }
         milestones.observe(position: s.position, isPlaying: s.phase == .playing, at: now)
         logMilestones()
+        followPosition(now: now, s: s)
 
         cues = engine.rendersSubtitlesItself ? [] : engine.currentCues(delay: subtitleDelay)
 
@@ -315,7 +328,7 @@ final class PlayerSession {
                 return
             }
         case .ended:
-            if loadAccepted { handleEnded() }
+            if loadAccepted, !isFailed { handleEnded() }
         default:
             if case .starting = status, milestones.highest.map({ $0 >= .playing }) == true {
                 status = .active
@@ -338,6 +351,25 @@ final class PlayerSession {
         if scrubTarget != nil, now.timeIntervalSince(lastScrubActivity) > 8 { cancelScrub() }
         publishNowPlaying()
         lastTick = now
+    }
+
+    /// Tient la position à jour, et y ramène la lecture si la source ou le moteur s'en est écarté.
+    private func followPosition(now: Date, s: EngineSnapshot) {
+        if resumeNotice != nil, now > resumeNoticeEnd { resumeNotice = nil }
+        guard loadAccepted, !endHandled, [.playing, .paused, .buffering, .seeking].contains(s.phase) else { return }
+        switch resume.observe(s.position, duration: s.duration, playing: s.phase == .playing, elapsed: now.timeIntervalSince(lastTick)) {
+        case .none:
+            break
+        case .seek(let target):
+            log.warning("lecture à \(TimeFormat.clock(s.position)) au lieu de \(TimeFormat.clock(target)) : retour à la position")
+            lastPosition = nil
+            let engine = self.engine
+            Task { await engine.seek(to: target) }
+        case .unreachable(let target):
+            log.warning("position \(TimeFormat.clock(target)) impossible à atteindre avec cette source")
+            resumeNotice = "Cette source ne permet pas de reprendre à \(TimeFormat.clock(target)). Votre position reste enregistrée : essayez une autre source."
+            resumeNoticeEnd = now.addingTimeInterval(12)
+        }
     }
 
     private var isFailed: Bool {
@@ -518,6 +550,7 @@ final class PlayerSession {
 
     func seek(to target: TimeInterval) {
         lastPosition = nil
+        resume.userMoved(to: target)
         let engine = self.engine
         Task { await engine.seek(to: target) }
     }
@@ -611,7 +644,7 @@ final class PlayerSession {
     private func fail(_ message: String) {
         guard !closed else { return }
         fallbackNotice = nil
-        status = .failed(message)
+        status = .failed((endHandled ? nil : resume.start).map { "\(message)\nLa lecture reprendra à \(TimeFormat.clock($0))." } ?? message)
         chromeVisible = true
         log.error("échec de lecture : \(message) (jalon atteint : \(milestones.highest?.label ?? "aucun"))")
         onFocusContextChange?()
@@ -619,8 +652,14 @@ final class PlayerSession {
 
     private func handleEnded() {
         guard !endHandled else { return }
-        endHandled = true
+        // Connexion coupée ou extrait trop court : ce n'est pas la fin du film.
+        guard context.localTest != nil || resume.reachedEnd(duration: snapshot.duration) else {
+            recordProgress()
+            sourceFailed("La source s'est interrompue avant la fin.")
+            return
+        }
         recordProgress()
+        endHandled = true
         let next = context.localTest == nil ? NextEpisode.after(videoID: context.videoID, in: context.meta.videos) : nil
         nextEpisode = next
         upNext = nil
@@ -904,14 +943,19 @@ final class PlayerSession {
                 return
             }
             self.log.info("épisode suivant : source \(prepared.sameGroup ? "du même groupe" : "la mieux classée")\(reuse != nil ? " (préparée pendant le générique)" : "")")
-            self.finishCurrent()
+            // Passer à la suite termine l'épisode, même quitté dès le début du générique.
+            self.finishCurrent(ended: true)
+            // Déjà commencé un autre jour : il reprend où il en était.
+            let position = await self.app.library.resumePosition(itemID: self.context.meta.id, videoID: next.id)
+            guard !Task.isCancelled, !self.closed else { return }
             var ctx = self.context
             ctx.videoID = next.id
             ctx.video = next
             ctx.source = choice
-            ctx.startPosition = nil
+            ctx.startPosition = position
             ctx.alternatives = prepared.ranked
             self.context = ctx
+            self.resume = PlaybackPosition(startingAt: position)
             self.resetFallback()
             self.start()
         }
@@ -919,11 +963,8 @@ final class PlayerSession {
 
     /// Change de source en conservant la position.
     func switchSource(_ source: RankedSource) {
-        finishCurrent()
-        var ctx = context
-        ctx.source = source
-        ctx.startPosition = snapshot.position > 5 ? snapshot.position : context.startPosition
-        context = ctx
+        recordProgress()
+        context.source = source
         fallback.userActed()
         fallbackNotice = nil
         log.info("changement de source → \(source.addonName)")
@@ -932,14 +973,11 @@ final class PlayerSession {
 
     /// Relance avec l'autre moteur (diagnostic : HLS/MP4 avec AVPlayer).
     func retryWithOtherEngine() {
-        finishCurrent()
+        recordProgress()
         engine.stop()
         engine = engine is SystemPlaybackEngine ? Self.makeEngine(choice: .automatic) : SystemPlaybackEngine()
         engineName = engine.displayName
         onEngineViewChange?(engine.renderView)
-        var ctx = context
-        ctx.startPosition = snapshot.position > 5 ? snapshot.position : context.startPosition
-        context = ctx
         fallback.userActed()
         start()
     }
@@ -1112,34 +1150,38 @@ final class PlayerSession {
                                                 file: source.stream.fileKey) }
     }
 
-    private func recordProgress() {
+    /// Rien n'est écrit tant que la lecture n'a pas rejoint la position attendue, ni après la fin :
+    /// la position enregistrée serait remplacée par une fausse.
+    @discardableResult private func recordProgress() -> Task<Void, Never>? {
         lastRecord = Date()
-        guard context.localTest == nil, milestones.isConfirmedPlayable || snapshot.position > 0 else { return }
-        let s = snapshot
-        guard s.position > 0 else { return }
+        guard context.localTest == nil, !endHandled, let position = resume.recordable else { return nil }
+        let duration = snapshot.duration
         let played = playedSinceRecord
         playedSinceRecord = 0
         let ref = LibraryMetaRef(context.meta)
         let videoID = context.videoID
         let videos = context.meta.videos
-        Task {
-            await app.library.recordProgress(ref, videoID: videoID, position: s.position, duration: s.duration,
+        return Task {
+            await app.library.recordProgress(ref, videoID: videoID, position: position, duration: duration,
                                              played: played, videos: videos)
         }
     }
 
+    /// L'app passe en arrière-plan et peut être tuée : la position exacte est écrite tout de suite.
+    func savePosition() async { await recordProgress()?.value }
+
     /// Clôt la vidéo courante côté bibliothèque (sans arrêter le moteur).
-    private func finishCurrent() {
-        guard context.localTest == nil else { return }
+    private func finishCurrent(ended: Bool = false) {
+        guard context.localTest == nil, !endHandled else { return }
         recordProgress()
-        let s = snapshot
-        guard !endHandled, s.duration > 0 else { return }
+        let duration = snapshot.duration
+        guard let position = resume.recordable, ended || duration > 0 else { return }
         let next = NextEpisode.after(videoID: context.videoID, in: context.meta.videos)
         let ref = LibraryMetaRef(context.meta)
         let videoID = context.videoID
         Task {
-            await app.library.finishPlayback(ref, videoID: videoID, position: s.position, duration: s.duration,
-                                             nextVideoID: next?.id, ended: false)
+            await app.library.finishPlayback(ref, videoID: videoID, position: position, duration: duration,
+                                             nextVideoID: next?.id, ended: ended)
         }
     }
 

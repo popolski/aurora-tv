@@ -14,6 +14,8 @@ final class DetailModel {
     var selectedSeason: Int?
     /// Position de reprise (s) pour la vidéo cible, si significative.
     private(set) var resumePosition: TimeInterval?
+    /// Part vue de chaque épisode commencé.
+    private var progress: [String: Double] = [:]
     /// Notes de la critique (Wikidata), si connues.
     private(set) var reviews: ReviewScores?
     /// Saga du film (Wikidata), si l'œuvre en fait partie.
@@ -52,6 +54,8 @@ final class DetailModel {
         state = .loading
         let preview = meta
         loadTask = Task { [weak self] in
+            // « Reprendre » s'affiche sans attendre la réponse des addons.
+            await self?.refreshLibrary(app: app)
             do {
                 let detail = try await app.aggregator.meta(type: preview.type, id: preview.id, addons: app.addons)
                 guard let self, !Task.isCancelled else { return }
@@ -110,6 +114,7 @@ final class DetailModel {
         let item = await app.library.item(meta.id)
         libraryItem = item
         watched = await app.library.watchedVideoIDs(itemID: meta.id, videos: meta.videos)
+        progress = await app.library.progress(itemID: meta.id)
         if let videoID = targetVideoID {
             resumePosition = await app.library.resumePosition(itemID: meta.id, videoID: videoID)
         } else {
@@ -140,7 +145,6 @@ final class DetailModel {
     }
 
     func progress(for video: MetaVideo) -> Double? {
-        guard let item = libraryItem, item.state.videoID == video.id, item.state.timeOffset > 1 else { return nil }
-        return item.state.progress
+        progress[video.id]
     }
 }

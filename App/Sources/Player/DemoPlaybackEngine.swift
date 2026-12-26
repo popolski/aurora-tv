@@ -18,13 +18,26 @@ final class DemoPlaybackEngine: PlaybackEngine {
 
     private var now: TimeInterval { position + (startedAt.map { Date().timeIntervalSince($0) } ?? 0) }
 
+    /// Pannes simulées : `-panne` coupe la première lecture après 12 s ; `-depart-ignore` commence
+    /// au début quelle que soit la position demandée.
+    private static let arguments = ProcessInfo.processInfo.arguments
+    private static var loads = 0
+    private var failsAt: Date?
+
     func load(_ request: EngineLoadRequest) async throws {
-        position = request.startPosition ?? 60
+        Self.loads += 1
+        failsAt = Self.arguments.contains("-panne") && Self.loads == 1 ? Date().addingTimeInterval(12) : nil
+        position = Self.arguments.contains("-depart-ignore") ? 1 : request.startPosition ?? 60
         play()
     }
 
     func snapshot() -> EngineSnapshot {
         var s = EngineSnapshot()
+        // Comme le vrai moteur : une panne remet l'horloge et la durée à zéro.
+        if let failsAt, Date() > failsAt {
+            s.phase = .failed("Connexion perdue (démonstration).")
+            return s
+        }
         s.phase = phase
         s.position = now
         s.duration = 7920

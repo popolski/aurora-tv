@@ -226,6 +226,10 @@ d'annuler (Menu) ou de **choisir la source** soi-même.
 - Les touches **⏪ / ⏩** d'une télécommande de téléviseur (HDMI-CEC) ou de l'iPhone
   fonctionnent aussi (appui simple : saut ; maintenu : défilement accéléré).
 - La barre indique le temps restant et **l'heure de fin** (« Fin à 22:47 »).
+- **Reprise** : la lecture repart où vous l'aviez laissée, à dix secondes près, y compris en
+  changeant de source, après une coupure ou en revenant à un épisode laissé pour un autre. Si une source
+  ne sait pas reprendre en cours de route, Aurora le dit et garde votre position pour la suivante.
+  Un film est considéré comme terminé à moins de dix minutes de la fin (et 90 % vus).
 - **Source qui ne s'ouvre pas** : Aurora en essaie jusqu'à deux autres, toute seule, dans
   l'ordre de la liste. Elle ne passe jamais du français à une autre langue, évite les liens
   hors cache et change de débrideur après deux échecs chez le même (abonnement expiré…).
