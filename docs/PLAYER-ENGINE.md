@@ -97,7 +97,7 @@ procédure n'a pas été exécutée sur l'Apple TV « Chambre ».
 | MPEG-DASH | Partiel : manifestes statiques seulement (moteur ≥ 7.48) | ⏳ |
 | AAC, AC-3, E-AC-3 (+Atmos) | ✅ copie du flux | ✅ AAC et E-AC-3 sur le clip MKV, changement de piste audio (build 8) ; Atmos ⏳ |
 | DTS, DTS-HD MA, TrueHD | ✅ décodés en PCM (tvOS n'accepte pas le DTS en bitstream) | ✅ DTS sur le clip de test (build 6) ; DTS-HD MA et TrueHD ⏳ |
-| SRT, WebVTT, ASS (simplifié), PGS | ✅ surcouche Lanterne | ✅ SRT et ASS intégrés, SRT externe (build 8) ; PGS invisibles jusqu'au build 113 (position lue en pixels au lieu de fractions), à revoir |
+| SRT, WebVTT, ASS (simplifié), PGS | ✅ surcouche Lanterne | ✅ SRT et ASS intégrés, SRT externe (build 8) ; PGS invisibles avant le build 115 (position lue en pixels au lieu de fractions), à confirmer |
 | Torrent / magnet | ❌ en natif — uniquement via un serveur de streaming Stremio externe | ⏳ |
 | YouTube, liens externes, archives | ❌ affichés comme non lisibles | — |
 

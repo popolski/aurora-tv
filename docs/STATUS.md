@@ -7,7 +7,7 @@ Chaque fonction est évaluée sur quatre niveaux, distincts : **implémentée** 
 
 ✅ fait · 🟡 partiel · ⏳ pas encore vérifié · — sans objet
 
-Dernière mise à jour : 25 décembre 2026, build 113.
+Dernière mise à jour : 26 décembre 2026, build 115.
 
 | Fonction | Implémentée | Compilée | Testée automatiquement | Validée sur l'Apple TV |
 |---|---|---|---|---|
@@ -28,8 +28,8 @@ Dernière mise à jour : 25 décembre 2026, build 113.
 | Bandes-annonces (fond muet, plein écran avec le son) via le service NAS | ✅ | ✅ | ✅ service testé avec yt-dlp simulé | ✅ (builds 19 et 21, NAS DS224+) |
 | Carrousel Top Shelf (dernières sorties, titres, extraits) | ✅ | ✅ | ✅ cœur et service NAS | ✅ (build 30) |
 | Épisode suivant préparé pendant le générique | ✅ | ⏳ | — (logique du lecteur, sans test automatique) | ⏳ |
-| Bouton Menu du lecteur (panneau, puis bandeau, puis film) | ✅ | ⏳ | ✅ règles ; défaut reproduit puis corrigé dans le simulateur (le geste retour de tvOS fermait le film quand rien n'avait le focus) | ⏳ les corrections des builds 103, 104 et 106 ne traitaient pas la cause |
-| Sous-titres en image (PGS, DVB, DVD) à leur place | ✅ | ⏳ | ✅ calcul de la position ; rendu contrôlé sur capture | ⏳ invisibles jusqu'au build 113 |
+| Bouton Menu du lecteur (panneau, puis bandeau, puis film) | ✅ | ✅ build 115 | ✅ règles ; défaut reproduit puis corrigé dans le simulateur (le geste retour de tvOS fermait le film quand rien n'avait le focus) | ⏳ les corrections des builds 103, 104 et 106 ne traitaient pas la cause |
+| Sous-titres en image (PGS, DVB, DVD) à leur place | ✅ | ✅ build 115 | ✅ calcul de la position ; rendu contrôlé sur capture | ⏳ invisibles avant le build 115 |
 | Source de secours automatique (deux essais au plus) | ✅ | ✅ (build 106) | ✅ choix de la source | ⏳ |
 | Liens hors cache classés après les liens prêts | ✅ | ✅ (build 106) | ✅ | ⏳ |
 | « Ajoutés dernièrement » (serveur Xtream ou liste M3U, par le NAS) | ✅ | ✅ (build 107) | ✅ serveur, liste, TMDB et pannes simulés | ✅ (build 107, 60 films et 60 séries reconnus) |
