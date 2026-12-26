@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 import Testing
 @testable import LanterneCore
 
@@ -10,8 +13,9 @@ import Testing
 
     private func expect(_ r: CGRect, _ x: Double, _ y: Double, _ w: Double, _ h: Double,
                         sourceLocation: SourceLocation = #_sourceLocation) {
-        #expect(abs(r.minX - x) < 0.01 && abs(r.minY - y) < 0.01 && abs(r.width - w) < 0.01 && abs(r.height - h) < 0.01,
-                "\(r)", sourceLocation: sourceLocation)
+        let got: [Double] = [Double(r.origin.x), Double(r.origin.y), Double(r.size.width), Double(r.size.height)]
+        let gap: Double = zip(got, [x, y, w, h]).map { abs($0 - $1) }.max() ?? 0
+        #expect(gap < 0.01, "obtenu \(got)", sourceLocation: sourceLocation)
     }
 
     @Test func fractionsBecomePointsOnTheScreen() {

@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// Place à l'écran d'un sous-titre en image (PGS, DVB, DVD).
 ///
@@ -13,24 +16,34 @@ public enum SubtitlePlacement {
     ///   - pixelAspect: largeur d'un pixel affiché divisée par sa hauteur (DVD : ≠ 1).
     ///   - screen: zone où la vidéo est affichée entière et centrée.
     public static func frame(position: CGRect, canvas: CGSize, video: CGSize, pixelAspect: Double, screen: CGSize) -> CGRect {
-        func known(_ s: CGSize) -> CGSize? { s.width > 0 && s.height > 0 ? s : nil }
-        let picture = known(video) ?? known(canvas) ?? screen
-        let plane = known(canvas) ?? picture
-        guard let picture = known(picture), known(screen) != nil else { return .zero }
-        let aspect = pixelAspect.isFinite && pixelAspect > 0 ? pixelAspect : 1
+        let zone = Size(screen)
+        guard zone.isKnown else { return CGRect(x: 0, y: 0, width: 0, height: 0) }
+        let picture = [Size(video), Size(canvas)].first(where: \.isKnown) ?? zone
+        let plane = Size(canvas).isKnown ? Size(canvas) : picture
+        let aspect: Double = pixelAspect.isFinite && pixelAspect > 0 ? pixelAspect : 1
 
         // Sur l'image codée : même largeur, centré en hauteur.
-        let planeHeight = plane.height * picture.width / plane.width
-        let planeTop = (picture.height - planeHeight) / 2
+        let planeHeight: Double = plane.height * picture.width / plane.width
+        let planeTop: Double = (picture.height - planeHeight) / 2
 
         // De l'image codée à l'écran : entière et centrée, pixels étirés si besoin.
-        let scaleY = min(screen.width / (picture.width * aspect), screen.height / picture.height)
-        let scaleX = scaleY * aspect
-        let left = (screen.width - picture.width * scaleX) / 2
-        let top = (screen.height - picture.height * scaleY) / 2
-        return CGRect(x: left + position.minX * picture.width * scaleX,
-                      y: top + (planeTop + position.minY * planeHeight) * scaleY,
-                      width: position.width * picture.width * scaleX,
-                      height: position.height * planeHeight * scaleY)
+        let scaleY: Double = min(zone.width / (picture.width * aspect), zone.height / picture.height)
+        let shownWidth: Double = picture.width * aspect * scaleY
+        let left: Double = (zone.width - shownWidth) / 2
+        let top: Double = (zone.height - picture.height * scaleY) / 2
+
+        let x: Double = left + Double(position.origin.x) * shownWidth
+        let y: Double = top + (planeTop + Double(position.origin.y) * planeHeight) * scaleY
+        let width: Double = Double(position.size.width) * shownWidth
+        let height: Double = Double(position.size.height) * planeHeight * scaleY
+        return CGRect(x: x, y: y, width: width, height: height)
+    }
+
+    /// Dimensions en `Double` : les mélanges avec `CGFloat` ralentissent trop le compilateur.
+    private struct Size {
+        var width: Double
+        var height: Double
+        init(_ size: CGSize) { width = Double(size.width); height = Double(size.height) }
+        var isKnown: Bool { width > 0 && height > 0 }
     }
 }
