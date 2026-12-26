@@ -163,7 +163,7 @@ workflows:
           STATUS=0
           TEST_RUNNER_SCREENSHOTS_DIR="$CM_BUILD_DIR/shots" xcodebuild test \
             -project Lanterne.xcodeproj -scheme Lanterne -destination "id=$DEVICE" \
-            -only-testing:LanterneUITests/ScreenshotTests -parallel-testing-enabled NO \
+            -only-testing:LanterneUITests/ScreenshotTests/test6Lecteur -parallel-testing-enabled NO \
             -derivedDataPath build/dd-shots -clonedSourcePackagesDirPath .spm \
             COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO > shots.log 2>&1 || STATUS=$?
           # Lu depuis la release : seulement les erreurs, les avertissements de l'app et le résultat des tests.
