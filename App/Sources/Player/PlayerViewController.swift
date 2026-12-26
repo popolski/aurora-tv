@@ -167,7 +167,7 @@ final class PlayerViewController: UIViewController {
 
     private var overlayHasFocus: Bool {
         guard let item = UIFocusSystem.focusSystem(for: root)?.focusedItem else { return false }
-        return UIFocusSystem.environment(overlayHost, contains: item)
+        return (item as AnyObject) !== catcher
     }
 
     // MARK: Télécommande

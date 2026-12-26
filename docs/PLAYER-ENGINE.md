@@ -97,7 +97,7 @@ procédure n'a pas été exécutée sur l'Apple TV « Chambre ».
 | MPEG-DASH | Partiel : manifestes statiques seulement (moteur ≥ 7.48) | ⏳ |
 | AAC, AC-3, E-AC-3 (+Atmos) | ✅ copie du flux | ✅ AAC et E-AC-3 sur le clip MKV, changement de piste audio (build 8) ; Atmos ⏳ |
 | DTS, DTS-HD MA, TrueHD | ✅ décodés en PCM (tvOS n'accepte pas le DTS en bitstream) | ✅ DTS sur le clip de test (build 6) ; DTS-HD MA et TrueHD ⏳ |
-| SRT, WebVTT, ASS (simplifié), PGS | ✅ surcouche Lanterne | ✅ SRT et ASS intégrés, SRT externe (build 8) ; PGS ⏳ |
+| SRT, WebVTT, ASS (simplifié), PGS | ✅ surcouche Lanterne | ✅ SRT et ASS intégrés, SRT externe (build 8) ; PGS invisibles jusqu'au build 113 (position lue en pixels au lieu de fractions), à revoir |
 | Torrent / magnet | ❌ en natif — uniquement via un serveur de streaming Stremio externe | ⏳ |
 | YouTube, liens externes, archives | ❌ affichés comme non lisibles | — |
 
@@ -139,7 +139,7 @@ HEVC 10 bits + E-AC-3/AAC + SRT/ASS en MKV, et H.264 + DTS en MKV.
 |---|---|
 | Lecteur présenté par UIKit, pas par SwiftUI | build 6 : avec `fullScreenCover`, la télécommande n'atteignait pas le lecteur |
 | Vue de capture de la télécommande **sœur** des surcouches | sinon le panneau des pistes ne peut pas prendre le focus |
-| Menu : panneau → interface → sortie | build 8 : Menu dans le panneau quittait le film |
+| Menu : panneau → interface → sortie | build 8 : Menu dans le panneau quittait le film ; cause trouvée après le build 113 : sans élément sélectionné, le geste retour de tvOS passait avant l'app |
 | Saut au relâchement, défilement accéléré à l'appui maintenu (×8 → ×128) | demande après le build 17 ; la vidéo n'est pas accélérée : la cible avance et la lecture reprend au relâchement, ce qui marche avec les deux moteurs |
 | Touches ⏪/⏩ via `MPRemoteCommandCenter` | ces touches (télécommande de TV en HDMI-CEC, iPhone) n'arrivent pas comme des appuis |
 | Encart « Épisode suivant » au début du générique | demande au build 8 ; si TheIntroDB connaît le début du générique, l'encart apparaît à ce moment-là |

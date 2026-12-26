@@ -16,7 +16,7 @@ Dernière mise à jour : 25 décembre 2026, build 113.
 | Sources : analyse, tri, lisibilité estimée, filtres à compteurs | ✅ | ✅ | ✅ | ✅ filtres (build 42) |
 | Bibliothèque, progression, reprise, épisode suivant | ✅ | ✅ | ✅ | ✅ reprise et synchro (build 8) ; 🟡 encart au début du générique (dépend des minutages TheIntroDB) |
 | Lecteur (AetherEngine + repli AVPlayer), jalons, chien de garde | ✅ | ✅ | ✅ tests d'interface sur simulateur | ✅ clips de test (build 6), pistes audio et sous-titres (build 8), films réels (build 8) ; ⏳ HDR10 / Dolby Vision / Atmos à qualifier |
-| Moteur AetherEngine 7.85.0 (FFmpeg 9.1), auparavant 7.53.1 (FFmpeg 8.1) | ✅ | ✅ build 112 | — (fonctions utilisées par Aurora comparées une à une, identiques) | ⏳ |
+| Moteur AetherEngine 7.85.0 (FFmpeg 9.1), auparavant 7.53.1 (FFmpeg 8.1) | ✅ | ✅ build 112 | — (fonctions utilisées par Aurora comparées une à une, identiques) | ✅ un film se lance (build 113) ; ⏳ Dolby Vision, DTS/TrueHD, sauts |
 | Télécommande : sauts, défilement accéléré, touches ⏪/⏩ | ✅ | ✅ | — | ✅ (builds 18 et 19) |
 | Passer l'intro (TheIntroDB, AniSkip), heure de fin | ✅ | ✅ | ✅ réponses simulées | ✅ (build 31) |
 | Interface « Aurore » : accueil, barre d'onglets en haut, nom et icône | ✅ | ✅ | ✅ 4/4 tests d'interface | ✅ (builds 17 à 34) |
@@ -28,7 +28,8 @@ Dernière mise à jour : 25 décembre 2026, build 113.
 | Bandes-annonces (fond muet, plein écran avec le son) via le service NAS | ✅ | ✅ | ✅ service testé avec yt-dlp simulé | ✅ (builds 19 et 21, NAS DS224+) |
 | Carrousel Top Shelf (dernières sorties, titres, extraits) | ✅ | ✅ | ✅ cœur et service NAS | ✅ (build 30) |
 | Épisode suivant préparé pendant le générique | ✅ | ⏳ | — (logique du lecteur, sans test automatique) | ⏳ |
-| Bouton Menu du lecteur (panneau, puis bandeau, puis film) | ✅ | ✅ (build 106) | ✅ règles, dont l'appui livré deux fois | ⏳ corrigé trois fois (builds 103, 104, 106), à confirmer |
+| Bouton Menu du lecteur (panneau, puis bandeau, puis film) | ✅ | ⏳ | ✅ règles ; défaut reproduit puis corrigé dans le simulateur (le geste retour de tvOS fermait le film quand rien n'avait le focus) | ⏳ les corrections des builds 103, 104 et 106 ne traitaient pas la cause |
+| Sous-titres en image (PGS, DVB, DVD) à leur place | ✅ | ⏳ | ✅ calcul de la position ; rendu contrôlé sur capture | ⏳ invisibles jusqu'au build 113 |
 | Source de secours automatique (deux essais au plus) | ✅ | ✅ (build 106) | ✅ choix de la source | ⏳ |
 | Liens hors cache classés après les liens prêts | ✅ | ✅ (build 106) | ✅ | ⏳ |
 | « Ajoutés dernièrement » (serveur Xtream ou liste M3U, par le NAS) | ✅ | ✅ (build 107) | ✅ serveur, liste, TMDB et pannes simulés | ✅ (build 107, 60 films et 60 séries reconnus) |
@@ -60,7 +61,7 @@ Dernière mise à jour : 25 décembre 2026, build 113.
 
 ## Limites connues
 
-- **HDR10, Dolby Vision, Atmos, DTS-HD MA, TrueHD, PGS** : attendus d'après le moteur, pas
+- **HDR10, Dolby Vision, Atmos, DTS-HD MA, TrueHD** : attendus d'après le moteur, pas
   encore qualifiés sur l'appareil ([QA-DEVICE-CHECKLIST.md](QA-DEVICE-CHECKLIST.md)).
 - **Mode nuit et dialogues** : le moteur ne permet pas de traiter le son ; Aurora renvoie aux
   réglages natifs de l'Apple TV (« Réduire les sons forts », « Améliorer les dialogues »).
