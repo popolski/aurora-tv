@@ -1,10 +1,12 @@
 """Tests du service aurora-trailers (sans réseau : yt-dlp est remplacé par un faux)."""
 import json
 import os
+import socket
 import stat
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -180,6 +182,19 @@ class ServiceTests(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as ctx:
             self.post("/backup", big)
         self.assertEqual(ctx.exception.code, 413)
+
+    def test_refusal_reaches_a_slow_sender(self):
+        # Raccrocher sans lire la suite coupe la connexion : l'expéditeur ne voit pas le refus.
+        host, port = self.base.removeprefix("http://").split(":")
+        for path, code in [("/backup", 413), ("/prefetch", 413), ("/inconnu", 404)]:
+            with self.subTest(path=path), socket.create_connection((host, int(port)), timeout=10) as sender:
+                part = b"a" * (server.MAX_BACKUP_BYTES // 4)
+                sender.sendall(f"POST {path} HTTP/1.1\r\nHost: nas\r\nConnection: close\r\n"
+                               f"Content-Length: {len(part) * 5}\r\n\r\n".encode())
+                for _ in range(5):
+                    sender.sendall(part)
+                    time.sleep(0.05)
+                self.assertTrue(sender.recv(200).startswith(f"HTTP/1.1 {code}".encode()))
 
     def test_old_video_only_files_are_dropped(self):
         directory = os.path.join(self.tmp.name, "old")

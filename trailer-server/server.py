@@ -72,6 +72,7 @@ WAIT_SECONDS = int(os.environ.get("WAIT_SECONDS", "120"))
 FAILURE_TTL = int(os.environ.get("FAILURE_TTL", str(6 * 3600)))
 MAX_PREFETCH = 30
 MAX_BACKUP_BYTES = 256 * 1024
+MAX_REFUSED_BYTES = 4 * 1024 * 1024  # envoi refusé : part lue avant de répondre
 KEEP_BACKUPS = 10
 # Horodatage à la microseconde : l'ordre alphabétique est l'ordre chronologique.
 BACKUP_NAME_RE = re.compile(r"^settings-\d{8}T\d{6}\.\d{6}Z\.json$")
@@ -413,6 +414,22 @@ def make_handler(cache, localizer=None, backups=None, finder=None, recent=None):
         def _error(self, status, message):
             self._json(status, {"error": message})
 
+        def _refuse(self, status, message):
+            """Refuse un envoi sans l'utiliser. Il est d'abord lu (jusqu'à une limite) : raccrocher avant
+            couperait la connexion, et l'expéditeur verrait une panne au lieu du refus."""
+            left = min(max(0, int(self.headers.get("Content-Length") or 0)), MAX_REFUSED_BYTES)
+            self.connection.settimeout(10)
+            try:
+                while left > 0:
+                    chunk = self.rfile.read(min(left, 64 * 1024))
+                    if not chunk:
+                        break
+                    left -= len(chunk)
+            except OSError:
+                pass  # expéditeur parti ou trop lent
+            self.close_connection = True
+            self._error(status, message)
+
         def do_GET(self):  # noqa: N802
             self._serve(head=False)
 
@@ -675,11 +692,11 @@ def make_handler(cache, localizer=None, backups=None, finder=None, recent=None):
                 self._save_backup()
                 return
             if path != "/prefetch":
-                self._error(HTTPStatus.NOT_FOUND, "inconnu")
+                self._refuse(HTTPStatus.NOT_FOUND, "inconnu")
                 return
             length = int(self.headers.get("Content-Length") or 0)
             if length <= 0 or length > 16 * 1024:
-                self._error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "taille invalide")
+                self._refuse(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "taille invalide")
                 return
             try:
                 payload = json.loads(self.rfile.read(length))
@@ -703,7 +720,7 @@ def make_handler(cache, localizer=None, backups=None, finder=None, recent=None):
         def _save_backup(self):
             length = int(self.headers.get("Content-Length") or 0)
             if length <= 0 or length > MAX_BACKUP_BYTES:
-                self._error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "taille invalide")
+                self._refuse(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "taille invalide")
                 return
             raw = self.rfile.read(length)
             try:
