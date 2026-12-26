@@ -56,8 +56,16 @@ nonisolated struct DiagnosticLine: Equatable, Sendable, Identifiable {
 nonisolated struct DisplayCue: Identifiable, @unchecked Sendable {
     enum Body {
         case text(String, italic: Bool, bold: Bool)
-        /// Image (PGS, DVB…) et sa position dans le canevas source.
-        case image(CGImage, rect: CGRect, canvas: CGSize)
+        /// Image (PGS, DVB…) et sa place, voir `SubtitlePlacement`.
+        case image(CGImage, ImagePlace)
+    }
+
+    struct ImagePlace {
+        /// En fractions du canevas (0 à 1), pas en pixels.
+        var position: CGRect
+        var canvas: CGSize
+        var video: CGSize
+        var pixelAspect: Double
     }
 
     let id: Int

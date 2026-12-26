@@ -779,16 +779,13 @@ struct SubtitleLayer: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: cue.top ? .top : .bottom)
                             .padding(.bottom, cue.top ? 0 : geo.size.height * prefs.subtitleVerticalOffset)
                             .padding(.top, cue.top ? geo.size.height * 0.06 : 0)
-                    case .image(let image, let rect, let canvas):
-                        let cw = canvas.width > 0 ? canvas.width : 1920
-                        let ch = canvas.height > 0 ? canvas.height : 1080
-                        let scale = min(geo.size.width / cw, geo.size.height / ch)
-                        let ox = (geo.size.width - cw * scale) / 2
-                        let oy = (geo.size.height - ch * scale) / 2
+                    case .image(let image, let place):
+                        let frame = SubtitlePlacement.frame(position: place.position, canvas: place.canvas, video: place.video,
+                                                            pixelAspect: place.pixelAspect, screen: geo.size)
                         Image(decorative: image, scale: 1)
                             .resizable()
-                            .frame(width: rect.width * scale, height: rect.height * scale)
-                            .position(x: ox + rect.midX * scale, y: oy + rect.midY * scale)
+                            .frame(width: frame.width, height: frame.height)
+                            .position(x: frame.midX, y: frame.midY)
                     }
                 }
             }

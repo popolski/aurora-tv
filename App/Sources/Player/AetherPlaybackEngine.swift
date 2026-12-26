@@ -120,7 +120,7 @@ final class AetherPlaybackEngine: PlaybackEngine {
         // Les repères sont exprimés en temps source (PTS) : on les compare à
         // l'horloge source de l'image affichée.
         let t = engine.clock.sourceTime - delay
-        return cues.filter { $0.startTime <= t && t < $0.endTime }.map(Self.display)
+        return cues.filter { $0.startTime <= t && t < $0.endTime }.map { display($0) }
     }
 
     func subtitleSyncLines() -> (now: TimeInterval, lines: [SubtitleSyncLine])? {
@@ -175,7 +175,7 @@ final class AetherPlaybackEngine: PlaybackEngine {
         }
     }
 
-    private static func display(_ cue: SubtitleCue) -> DisplayCue {
+    private func display(_ cue: SubtitleCue) -> DisplayCue {
         let alignment = cue.placement?.alignment ?? 2
         let top = (7...9).contains(alignment)
         switch cue.body {
@@ -187,7 +187,10 @@ final class AetherPlaybackEngine: PlaybackEngine {
             let bold = !runs.isEmpty && runs.allSatisfy(\.isBold)
             return DisplayCue(id: cue.id, body: .text(text, italic: italic, bold: bold), top: top)
         case .image(let image):
-            return DisplayCue(id: cue.id, body: .image(image.cgImage, rect: image.position, canvas: image.canvasSize), top: false)
+            return DisplayCue(id: cue.id, body: .image(image.cgImage, DisplayCue.ImagePlace(
+                position: image.position, canvas: image.canvasSize,
+                video: CGSize(width: Int(engine.sourceVideoWidth), height: Int(engine.sourceVideoHeight)),
+                pixelAspect: engine.sourceVideoPixelAspectRatio)), top: false)
         }
     }
 

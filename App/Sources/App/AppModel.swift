@@ -69,6 +69,8 @@ final class AppModel {
     @ObservationIgnored let isUITest: Bool
     /// Mode démonstration (`-uitest -demo`) : catalogue inventé pour les captures d'écran.
     @ObservationIgnored let isDemo = ProcessInfo.processInfo.arguments.contains("-demo")
+    /// Démonstration sans vidéo, pour vérifier le lecteur dans un simulateur (`DemoPlaybackEngine`).
+    @ObservationIgnored let usesDemoEngine = Set(ProcessInfo.processInfo.arguments).isSuperset(of: ["-demo", "-lecteur-factice"])
     @ObservationIgnored private var observers: [Task<Void, Never>] = []
     /// Pistes choisies à la main, par série (reprises aux épisodes suivants).
     @ObservationIgnored private var seriesTracks = SeriesTrackMemory()
@@ -183,12 +185,6 @@ final class AppModel {
         let library = LibraryStore(file: fileCache, mirror: defaults)
         let account = AccountService(api: StremioAPI(http: http), secrets: secrets, library: library, registry: registry)
         LogSetup.configure(uiTest: isUITest)
-        // Captures de la CI : compare le moteur au lecteur du système, dans le même simulateur.
-        if isDemo, arguments.contains("-lecteur-systeme") {
-            var settings = AppSettings()
-            settings.playback.engine = .system
-            defaults.encode(settings, forKey: settingsKey)
-        }
         return AppModel(addonClient: client, registry: registry, library: library, account: account,
                         skipTimes: SkipTimesClient(http: http), reviews: ReviewScoresClient(http: http),
                         filmography: FilmographyClient(http: http),

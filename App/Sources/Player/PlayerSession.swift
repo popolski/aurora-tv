@@ -116,7 +116,7 @@ final class PlayerSession {
         self.languagePrefs = app.settings.languages
         self.stillWatching = StillWatchingCounter(limit: app.settings.playback.stillWatchingAfter)
         self.fallback = SourceFallback(preferredAudioLanguage: app.settings.languages.preferredAudio)
-        self.engine = Self.makeEngine(choice: app.settings.playback.engine)
+        self.engine = app.usesDemoEngine ? DemoPlaybackEngine() : Self.makeEngine(choice: app.settings.playback.engine)
         self.engineName = engine.displayName
         followLateSources()
     }
