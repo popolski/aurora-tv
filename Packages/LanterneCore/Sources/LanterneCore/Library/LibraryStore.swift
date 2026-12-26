@@ -196,8 +196,10 @@ public actor LibraryStore {
         var item = items[meta.id] ?? LibraryItem(id: meta.id, type: meta.type, name: meta.name, ctime: now, mtime: now)
         apply(meta, to: &item)
         if item.state.videoID != videoID {
-            // L'épisode quitté peut avoir été commencé sur un autre appareil : sa position n'est qu'ici.
-            if let previous = item.state.videoID, positions[previous] == nil,
+            // L'épisode quitté peut avoir été commencé ou avancé sur un autre appareil : la position
+            // la plus récente des deux est gardée.
+            if let previous = item.state.videoID,
+               positions[previous].map({ $0.at < item.state.lastWatched ?? .distantPast }) ?? true,
                Self.resumable(offset: item.state.timeOffset, duration: item.state.duration) != nil {
                 remember(VideoPosition(itemID: meta.id, offset: item.state.timeOffset, duration: item.state.duration,
                                        at: item.state.lastWatched ?? now), videoID: previous)

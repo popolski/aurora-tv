@@ -202,6 +202,22 @@ struct ResumeLibraryTests {
         #expect(await store.resumePosition(itemID: show.id, videoID: e3) == 1500)
     }
 
+    /// Commencé ici, avancé sur l'iPad, puis un autre épisode lancé ici.
+    @Test func theMostRecentPositionOfAnEpisodeWins() async {
+        let store = makeStore()
+        let monday = Date(timeIntervalSince1970: 1_800_000_000), tuesday = monday.addingTimeInterval(86_400)
+        await store.recordProgress(show, videoID: e3, position: 600, duration: 3400, played: 60, now: monday)
+        var remote = LibraryItem(id: show.id, type: "series", name: "Série", mtime: tuesday)
+        remote.state.videoID = e3
+        remote.state.timeOffset = 1_800_000
+        remote.state.duration = 3_400_000
+        remote.state.lastWatched = tuesday
+        await store.merge(remote: [remote])
+        #expect(await store.resumePosition(itemID: show.id, videoID: e3) == 1800)
+        await store.recordProgress(show, videoID: e4, position: 30, duration: 3400, played: 10, now: tuesday.addingTimeInterval(3600))
+        #expect(await store.resumePosition(itemID: show.id, videoID: e3) == 1800)
+    }
+
     @Test func aFilmHasOnePositionWhateverItsVideoID() async {
         let store = makeStore()
         await store.recordProgress(film, videoID: film.id, position: 2400, duration: 7200, played: 60)
