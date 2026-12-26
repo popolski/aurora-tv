@@ -70,6 +70,11 @@ ne contient que la présentation, la navigation, l'intégration des moteurs et d
 3. Pendant la lecture : jalons, chien de garde « pas d'image », pistes par défaut (préférences),
    sous-titres externes ajoutés sans retarder le démarrage, progression enregistrée toutes les
    15 s et à chaque pause (écritures regroupées par `LibraryStore`).
+   La position vient de `PlaybackPosition` (LanterneCore), jamais directement de l'horloge du
+   moteur : elle ne recule que sur demande, et rien n'est enregistré tant que la source n'a pas
+   rejoint la position attendue. `SourcesModel` la relit dans la bibliothèque à chaque lancement.
+   `LibraryStore` garde aussi la position de chaque épisode (`library.positions.v1`, sur l'appareil
+   seulement) : le format Stremio n'en retient qu'une par série.
 4. Fin : épisode suivant (même `bingeGroup` en priorité) avec compte à rebours, ou écran de fin.
 5. Fermeture (Menu, bouton, disparition de la vue) : `session.close()` idempotent → progression
    finale, règle du générique, arrêt du moteur (critères d'affichage remis à zéro, session audio
