@@ -4,8 +4,6 @@ import Testing
 
 @Suite("Bouton Menu du lecteur")
 struct PlayerBackButtonTests {
-    let t0 = Date(timeIntervalSince1970: 1_000_000)
-
     /// Lecteur simulé : applique l'action comme le fait l'app.
     func apply(_ action: PlayerBackAction, to s: inout PlayerBackState) {
         switch action {
@@ -15,66 +13,34 @@ struct PlayerBackButtonTests {
         case .cancelScrub: s.scrubbing = false
         case .dismissSkip: s.skipVisible = false
         case .hideChrome: s.chromeVisible = false
-        case .none, .closePlayer: break
+        case .closePlayer: break
         }
     }
 
     @Test func afterAudioSettingsMenuClosesPanelThenBannerThenPlayer() {
-        var button = PlayerBackButton()
         var state = PlayerBackState(screen: .playing, panelOpen: true, chromeVisible: true)
         var actions: [PlayerBackAction] = []
-        for i in 0..<3 {
-            let action = button.press(from: .remote, state: state, at: t0.addingTimeInterval(Double(i) * 2))
+        for _ in 0..<3 {
+            let action = state.backAction
             apply(action, to: &state)
             actions.append(action)
         }
         #expect(actions == [.closePanel, .hideChrome, .closePlayer])
     }
 
-    @Test(arguments: [[PlayerBackRoute.overlay, .remote], [.remote, .overlay]])
-    func onePressDeliveredTwiceActsOnce(routes: [PlayerBackRoute]) {
-        var button = PlayerBackButton()
-        var state = PlayerBackState(screen: .playing, panelOpen: true, chromeVisible: false)
-        let first = button.press(from: routes[0], state: state, at: t0)
-        apply(first, to: &state)
-        #expect(first == .closePanel)
-        #expect(button.press(from: routes[1], state: state, at: t0.addingTimeInterval(0.05)) == .none)
-    }
-
-    @Test func quickSecondPressStillCountsAfterADuplicate() {
-        var button = PlayerBackButton()
-        var state = PlayerBackState(screen: .playing, panelOpen: true, chromeVisible: true)
-        apply(button.press(from: .overlay, state: state, at: t0), to: &state)
-        _ = button.press(from: .remote, state: state, at: t0.addingTimeInterval(0.05))
-        #expect(button.press(from: .remote, state: state, at: t0.addingTimeInterval(0.4)) == .hideChrome)
-    }
-
-    @Test func otherRouteIsHonouredOnceTheDelayHasPassed() {
-        var button = PlayerBackButton()
-        var state = PlayerBackState(screen: .playing, panelOpen: true, chromeVisible: true)
-        apply(button.press(from: .overlay, state: state, at: t0), to: &state)
-        #expect(button.press(from: .remote, state: state, at: t0.addingTimeInterval(1)) == .hideChrome)
-    }
-
     @Test func innermostElementIsClosedFirst() {
-        func action(_ state: PlayerBackState) -> PlayerBackAction {
-            var button = PlayerBackButton()
-            return button.press(from: .remote, state: state, at: t0)
-        }
-        #expect(action(.init(screen: .playing, stillWatchingPrompt: true, panelOpen: true)) == .dismissStillWatching)
-        #expect(action(.init(screen: .playing, upNextVisible: true, chromeVisible: true)) == .dismissUpNext)
-        #expect(action(.init(screen: .playing, scrubbing: true, skipVisible: true, chromeVisible: true)) == .cancelScrub)
-        #expect(action(.init(screen: .playing, skipVisible: true, chromeVisible: true)) == .dismissSkip)
+        #expect(PlayerBackState(screen: .playing, stillWatchingPrompt: true, panelOpen: true).backAction == .dismissStillWatching)
+        #expect(PlayerBackState(screen: .playing, upNextVisible: true, chromeVisible: true).backAction == .dismissUpNext)
+        #expect(PlayerBackState(screen: .playing, scrubbing: true, skipVisible: true, chromeVisible: true).backAction == .cancelScrub)
+        #expect(PlayerBackState(screen: .playing, skipVisible: true, chromeVisible: true).backAction == .dismissSkip)
     }
 
     @Test func loadingAndErrorScreensCloseThePlayer() {
         for screen in [PlayerBackState.Screen.starting, .problem] {
-            var button = PlayerBackButton()
-            #expect(button.press(from: .remote, state: .init(screen: screen, chromeVisible: true), at: t0) == .closePlayer)
+            #expect(PlayerBackState(screen: screen, chromeVisible: true).backAction == .closePlayer)
         }
         // « Autre source… » ouvert depuis l'écran d'erreur : on revient d'abord à l'erreur.
-        var button = PlayerBackButton()
-        #expect(button.press(from: .overlay, state: .init(screen: .problem, panelOpen: true), at: t0) == .closePanel)
+        #expect(PlayerBackState(screen: .problem, panelOpen: true).backAction == .closePanel)
     }
 }
 

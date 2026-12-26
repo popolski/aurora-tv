@@ -61,8 +61,6 @@ struct PlayerOverlay: View {
         .animation(.easeInOut(duration: 0.3), value: session.stillWatchingPrompt)
         .animation(.linear(duration: 0.25), value: session.sleepFade)
         .ignoresSafeArea()
-        // Menu dans la surcouche : revient au film (panneau, encart) au lieu de fermer le lecteur.
-        .onBackCommand { session.handleBack(from: .overlay) }
         .tvCanvas()
     }
 
@@ -564,7 +562,7 @@ private struct TracksPanel: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 Text("Décalage").font(.cardTitle).foregroundStyle(Theme.textSecondary)
-                Text(String(format: "%+.2f s", session.subtitleDelay)).font(.sectionTitle).foregroundStyle(.white)
+                Text(String(format: "%+.2f s", locale: Locale(identifier: "fr_FR"), session.subtitleDelay)).font(.sectionTitle).foregroundStyle(.white)
                 HStack(spacing: 14) {
                     Button("−0,25 s") { session.adjustSubtitleDelay(by: -0.25) }.buttonStyle(PillButtonStyle())
                     Button("+0,25 s") { session.adjustSubtitleDelay(by: 0.25) }.buttonStyle(PillButtonStyle())

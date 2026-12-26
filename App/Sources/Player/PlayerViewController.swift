@@ -38,6 +38,7 @@ final class PlayerViewController: UIViewController {
     private var holdTask: Task<Void, Never>?
     private var heldArrow: UIPress.PressType?
     private let skipInterval: TimeInterval
+    private var focusTask: Task<Void, Never>?
     /// Appui qui a annulé la mise en veille : son relâchement est ignoré.
     private var swallowedPress: UIPress.PressType?
 
@@ -91,6 +92,13 @@ final class PlayerViewController: UIViewController {
             root.addGestureRecognizer(swipe)
             swipes.append(swipe)
         }
+        // Menu : un geste, et non les appuis bruts ni `onExitCommand`. Ces deux voies dépendent de
+        // l'élément qui a le focus ; quand rien ne l'avait, le geste « retour » de tvOS
+        // (UIPresentationController) fermait le lecteur à leur place. Posé sur la vue du lecteur,
+        // celui-ci passe avant.
+        let menu = UITapGestureRecognizer(target: self, action: #selector(handleMenu))
+        menu.allowedPressTypes = [NSNumber(value: UIPress.PressType.menu.rawValue)]
+        root.addGestureRecognizer(menu)
         #endif
 
         session.onFocusContextChange = { [weak self] in self?.updateFocusTarget() }
@@ -114,6 +122,7 @@ final class PlayerViewController: UIViewController {
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        focusTask?.cancel()
         // Filet de sécurité : toute disparition du lecteur libère le moteur.
         if isBeingDismissed || isMovingFromParent || presentingViewController == nil {
             session.closeAfterDisappearing()
@@ -143,19 +152,42 @@ final class PlayerViewController: UIViewController {
         for swipe in swipes { swipe.isEnabled = !session.needsInteractiveOverlay }
         setNeedsFocusUpdate()
         updateFocusIfNeeded()
+        focusTask?.cancel()
+        guard session.needsInteractiveOverlay else { return }
+        // Le panneau n'est dessiné qu'au passage suivant : demandé trop tôt, le focus ne va nulle part.
+        focusTask = Task { [weak self] in
+            for delay in [60, 120, 250, 400] {
+                try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000)
+                guard let self, !Task.isCancelled, !self.overlayHasFocus else { return }
+                self.setNeedsFocusUpdate()
+                self.updateFocusIfNeeded()
+            }
+        }
+    }
+
+    private var overlayHasFocus: Bool {
+        guard let item = UIFocusSystem.focusSystem(for: root)?.focusedItem else { return false }
+        return UIFocusSystem.environment(overlayHost, contains: item)
     }
 
     // MARK: Télécommande
 
+    @objc private func handleMenu() {
+        if session.cancelSleepFadeIfNeeded() { return }
+        session.handleBack()
+        updateFocusTarget()
+    }
+
     private func handles(_ type: UIPress.PressType) -> Bool {
-        if session.needsInteractiveOverlay { return type == .menu }
+        if session.needsInteractiveOverlay { return false }
         switch type {
-        case .select, .playPause, .leftArrow, .rightArrow, .upArrow, .downArrow, .menu: return true
+        case .select, .playPause, .leftArrow, .rightArrow, .upArrow, .downArrow: return true
         default: return false
         }
     }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if presses.first?.type == .menu { return }  // voir `handleMenu`
         if let press = presses.first, session.cancelSleepFadeIfNeeded() {
             swallowedPress = press.type
             return
@@ -165,7 +197,6 @@ final class PlayerViewController: UIViewController {
             super.pressesBegan(presses, with: event)
             return
         }
-        guard !session.needsInteractiveOverlay else { return }
         switch press.type {
         case .leftArrow, .rightArrow:
             // Le saut part au relâchement ; maintenu, l'appui lance le défilement rapide.
@@ -196,17 +227,13 @@ final class PlayerViewController: UIViewController {
     }
 
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if presses.first?.type == .menu { return }
         if let press = presses.first, press.type == swallowedPress {
             swallowedPress = nil
             return
         }
         guard let press = presses.first, handles(press.type) else {
             super.pressesEnded(presses, with: event)
-            return
-        }
-        if session.needsInteractiveOverlay {
-            session.handleBack(from: .remote)
-            updateFocusTarget()
             return
         }
         switch press.type {
@@ -227,14 +254,13 @@ final class PlayerViewController: UIViewController {
             session.panel = .tracks
         case .upArrow:
             session.touch()
-        case .menu:
-            session.handleBack(from: .remote)
         default:
             break
         }
     }
 
     override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if presses.first?.type == .menu { return }
         guard let press = presses.first, handles(press.type) else {
             super.pressesCancelled(presses, with: event)
             return

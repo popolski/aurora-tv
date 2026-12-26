@@ -182,38 +182,78 @@ final class ScreenshotTests: XCTestCase {
         finish()
     }
 
-    /// Clip de test embarqué, puis panneau des pistes.
-    func test6Lecteur() {
-        playClip("H.264 · AAC", id: "test.h264", as: "10-lecteur")
-        press(.down)
-        shot("11-pistes", wait: 2, focus: false)
-    }
+    // MARK: Lecteur (moteur factice : ce simulateur ne sait pas lire de vidéo)
 
-    /// Même simulateur, autre chemin de lecture : dit si un blocage vient du moteur ou d'ailleurs.
-    func test7LecteurDTS() {
-        playClip("DTS", id: "test.dts", as: "19-lecteur-dts")
-    }
+    private var player: XCUIElement { app.staticTexts["player.milestone"] }
+    private var panel: XCUIElement { app.buttons["Minuteur"] }
 
-    func test8LecteurSysteme() {
-        playClip("H.264 · AAC", id: "test.h264", as: "20-lecteur-systeme", launchedWith: ["-lecteur-systeme"])
-    }
-
-    private func playClip(_ label: String, id: String, as name: String, launchedWith arguments: [String] = []) {
-        launch(arguments)
-        goToTab("Réglages")
-        focusContent()
-        XCTAssertTrue(focusRow("Tester le lecteur", going: .up), "focus : \(focusedLabel())")
-        press(.select)
-        require(app.descendants(matching: .any)[id], "clips-de-test")
+    /// « Reprendre », puis la première source si la liste s'affiche.
+    private func openPlayer() {
+        launch(["-lecteur-factice", "-openURL", "aurora://meta/movie/tt9900001"])
+        require(app.buttons["detail.play"], "fiche-film")
+        Thread.sleep(forTimeInterval: 2)
         var n = 0
-        while !focusedLabel().contains(label) && n < 6 { press(.down); n += 1 }
-        press(.select)
-        let milestone = app.staticTexts["player.milestone"]
-        require(milestone, "lecteur")
-        let playing = NSPredicate(format: "label CONTAINS[c] 'Lecture'")
-        let result = XCTWaiter.wait(for: [expectation(for: playing, evaluatedWith: milestone)], timeout: 30)
-        note("\(name) : \(result == .completed ? "lecture atteinte" : "LECTURE NON ATTEINTE en 30 s") (\(milestone.exists ? milestone.label : "jalon masqué"))")
+        while !player.waitForExistence(timeout: 2) && n < 6 { press(.select, pause: 1); n += 1 }
+        require(player, "lecteur", timeout: 5)
+        Thread.sleep(forTimeInterval: 1)
+    }
+
+    private func openPanel() {
+        press(.down, pause: 1.5)
+        require(panel, "panneau", timeout: 5)
+    }
+
+    /// Menu ne doit fermer que le panneau, jamais le film.
+    private func menuClosesOnlyThePanel(_ situation: String) {
+        let focus = focusedLabel()
+        press(.menu, pause: 1.5)
+        let kept = player.exists, closed = !panel.exists
+        note("Menu, \(situation) (focus « \(focus) ») : film \(kept ? "conservé" : "FERMÉ"), panneau \(closed ? "fermé" : "OUVERT")")
+        if !kept || !closed { problems.append("Menu, \(situation) : film conservé=\(kept), panneau fermé=\(closed)") }
+        if !kept { openPlayer() }
+    }
+
+    func test6Lecteur() {
+        openPlayer()
         press(.up)
-        shot(name, wait: 1, focus: false)
+        shot("10-lecteur", wait: 1, focus: false)
+
+        openPanel()
+        shot("11-pistes", wait: 0.5)
+        menuClosesOnlyThePanel("sans rien toucher")
+
+        openPanel()
+        press(.down)
+        menuClosesOnlyThePanel("déplacement sans choisir")
+
+        openPanel()
+        Thread.sleep(forTimeInterval: 7)
+        menuClosesOnlyThePanel("après 7 s d'attente")
+
+        openPanel()
+        press(.right, times: 2)
+        press(.select)
+        menuClosesOnlyThePanel("autre onglet")
+
+        // Sous-titre en image, choisi dans la deuxième colonne.
+        openPanel()
+        press(.down)
+        press(.right)
+        var n = 0
+        while !focusedLabel().contains("PGS") && n < 4 { press(.down); n += 1 }
+        if !focusedLabel().contains("PGS") { problems.append("piste PGS introuvable (focus : \(focusedLabel()))") }
+        press(.select)
+        menuClosesOnlyThePanel("sous-titre choisi")
+
+        press(.menu, pause: 1.5)
+        shot("20-sous-titre-image", wait: 0.5, focus: false)
+        note("Menu, bandeau affiché : film \(player.exists ? "conservé" : "FERMÉ")")
+        if !player.exists { problems.append("Menu ferme le film au lieu du bandeau") }
+
+        press(.menu, pause: 2.5)
+        let left = !player.exists && app.state == .runningForeground
+        note("Menu, plus rien à fermer : \(left ? "film fermé, retour à Aurora" : "ÉCHEC")")
+        if !left { problems.append("Menu ne revient pas à Aurora (app au premier plan : \(app.state == .runningForeground))") }
+        finish()
     }
 }

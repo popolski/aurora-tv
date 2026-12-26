@@ -87,7 +87,6 @@ final class PlayerSession {
     /// Passages déjà sautés ou refusés (par début), pour ne pas reproposer le bouton.
     @ObservationIgnored private var skipHandled: Set<TimeInterval> = []
     @ObservationIgnored private var remoteCommands: RemoteCommands?
-    @ObservationIgnored private var backButton = PlayerBackButton()
     @ObservationIgnored private var fallback: SourceFallback
     @ObservationIgnored private var lateSources: Task<Void, Never>?
     @ObservationIgnored private var waitingForLateSources = false
@@ -732,21 +731,20 @@ final class PlayerSession {
         onFocusContextChange?()
     }
 
-    /// Menu : règles dans `PlayerBackButton` (testées), quelle que soit la voie de l'appui.
-    func handleBack(from route: PlayerBackRoute) {
+    /// Menu : règles dans `PlayerBackState.backAction` (testées).
+    func handleBack() {
         guard !closed else { return }
         let screen: PlayerBackState.Screen = switch status {
         case .starting: .starting
         case .active: .playing
         case .noPicture, .failed, .ended: .problem
         }
-        let action = backButton.press(from: route, state: PlayerBackState(
+        let action = PlayerBackState(
             screen: screen, stillWatchingPrompt: stillWatchingPrompt, panelOpen: panel != nil, upNextVisible: upNext != nil,
-            scrubbing: scrubTarget != nil, skipVisible: activeSkip != nil, chromeVisible: chromeVisible))
+            scrubbing: scrubTarget != nil, skipVisible: activeSkip != nil, chromeVisible: chromeVisible).backAction
         // Sert à comprendre une fermeture inattendue (Réglages › Diagnostics).
-        log.info("Menu (\(route.rawValue)) : \(action.rawValue)")
+        log.info("Menu : \(action.rawValue)")
         switch action {
-        case .none: break
         case .dismissStillWatching: dismissStillWatching()
         case .closePanel:
             panel = nil
