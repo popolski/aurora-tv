@@ -102,6 +102,7 @@ Pour chaque ligne, comparer « Annoncé » et « Détecté » dans Informations.
 | H6 | Réglages : saisie d'une adresse au clavier (Bandes-annonces, Addons) | |
 | H7 | Lecteur : panneau des pistes, piste active cochée, retour par Menu | |
 | H8 | Films, dix rangées plus bas : Retour remonte à la première affiche, un second appui montre les onglets | |
+| H9 | Accueil, cinq rangées plus bas : remonter très vite avec la flèche du haut, plusieurs fois ; une carte reste toujours sélectionnée | |
 
 ## F. Stabilité
 

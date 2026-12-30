@@ -393,6 +393,45 @@ final class ScreenshotTests: XCTestCase {
         finish()
     }
 
+    /// Accueil : remonter vite ne doit jamais faire perdre la sélection.
+    func test12RemonteeRapideDeLAccueil() {
+        launch()
+        Thread.sleep(forTimeInterval: 4)
+        for (n, pause) in [0.5, 0.25, 0.1, 0.25, 0.1].enumerated() {
+            focusContent()
+            press(.down, times: 4, pause: 0.7)
+            checkFocus("Accueil, passage \(n + 1), en bas")
+            press(.up, times: 2, pause: pause)
+            checkFocus("Accueil, passage \(n + 1), deux rangées remontées")
+            press(.up, times: 6, pause: pause)
+            checkFocus("Accueil, passage \(n + 1), tout en haut")
+        }
+        finish()
+    }
+
+    /// Même vérification dans la grille des films.
+    func test13RemonteeRapideDesFilms() {
+        launch(["-longues-listes"])
+        goToTab("Films")
+        for (n, pause) in [0.5, 0.25, 0.1].enumerated() {
+            focusContent()
+            press(.down, times: 9, pause: 0.4)
+            checkFocus("Films, passage \(n + 1), en bas")
+            press(.up, times: 4, pause: pause)
+            checkFocus("Films, passage \(n + 1), quatre rangées remontées")
+            press(.up, times: 9, pause: pause)
+            checkFocus("Films, passage \(n + 1), tout en haut")
+        }
+        finish()
+    }
+
+    private func checkFocus(_ place: String) {
+        Thread.sleep(forTimeInterval: 1.2)
+        let label = focusedLabel()
+        note("\(place) : \(label.isEmpty ? "AUCUN FOCUS" : "« \(label) »")")
+        if label.isEmpty { problems.append("\(place) : aucun focus") }
+    }
+
     private func returnToTop(from place: String, first: String) {
         let left = focusedLabel()
         press(.menu, pause: 1.8)

@@ -131,6 +131,11 @@ struct HomeView: View {
         }
     }
 
+    /// La zone des rangées monte d'autant sous le bandeau, masquée : la rangée du dessus reste
+    /// chargée. Sinon tvOS la remplace par un emplacement vide, et une remontée rapide y perdait
+    /// la sélection (journal du simulateur, 30/12/2026).
+    private static let keptAbove: CGFloat = Platform.isTV ? 240 : 0
+
     private func page(_ proxy: ScrollViewProxy) -> some View {
         ZStack(alignment: .topLeading) {
             BillboardBackdrop(meta: shown, trailerURL: trailerURL, onTrailerPlaying: { playing in
@@ -162,13 +167,15 @@ struct HomeView: View {
                     .padding(.bottom, 60)
                 }
                 .scrollTargetBehavior(.viewAligned)
+                .contentMargins(.top, Self.keptAbove, for: .scrollContent)
                 .onScrolledDown { scrolledDown = $0 }
                 // En revenant sur l'onglet : le focus reprend sur la dernière carte choisie.
                 .defaultFocus($focusedCard, lastFocusedCard)
                 // Les rangées qui remontent disparaissent en fondu au lieu de passer sous le
                 // résumé du bandeau (constaté sur l'appareil, build 10).
-                .edgeFade(top: 24)
+                .edgeFade(top: 24, hidden: Self.keptAbove)
                 .ignoresSafeArea(edges: .bottom)
+                .padding(.top, -Self.keptAbove)
                 // La rangée qui prend le focus vient en haut. L'alignement automatique ne suffit
                 // pas : une rangée d'affiches, plus haute, restait sous l'écran avec le focus
                 // dessus (captures du 25/12/2026). Second appel : le défilement propre au focus,

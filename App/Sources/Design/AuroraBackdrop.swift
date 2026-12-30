@@ -69,12 +69,14 @@ extension View {
     }
 
     /// Zone défilante qui s'efface en fondu en haut, et en bas si `bottom` est donné (sinon elle va
-    /// jusqu'au bas de l'écran). Le masque déborde sur les côtés : l'agrandissement et le halo d'une
+    /// jusqu'au bas de l'écran). `hidden` : hauteur entièrement masquée avant le fondu du haut.
+    /// Le masque déborde sur les côtés : l'agrandissement et le halo d'une
     /// carte ne sont pas coupés au bord de la zone sûre.
-    func edgeFade(top: CGFloat, bottom: CGFloat = 0) -> some View {
+    func edgeFade(top: CGFloat, bottom: CGFloat = 0, hidden: CGFloat = 0) -> some View {
         scrollClipDisabled()
             .mask(
                 VStack(spacing: 0) {
+                    Color.clear.frame(height: hidden)
                     // Transparent sur la première moitié : la légende de la rangée du dessus ne
                     // laisse pas un liseré de texte coupé sous le résumé.
                     LinearGradient(stops: [.init(color: .clear, location: 0.45), .init(color: .black, location: 1)],
