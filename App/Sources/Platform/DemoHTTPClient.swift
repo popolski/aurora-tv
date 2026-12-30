@@ -112,6 +112,9 @@ nonisolated final class DemoHTTPClient: HTTPClient {
         """#
     }
 
+    /// `-longues-listes` : vingt rangées de films et onze titres en cours, pour vérifier le retour en haut.
+    private static let hasLongLists = ProcessInfo.processInfo.arguments.contains("-longues-listes")
+
     static func catalog(path: String) -> String {
         let parts = path.split(separator: "/").map(String.init)  // catalog, type, id, [extra].json
         guard parts.count >= 3 else { return #"{"metas":[]}"# }
@@ -131,8 +134,7 @@ nonisolated final class DemoHTTPClient: HTTPClient {
             items = items.filter { $0.genres.contains(genre) }
         }
         if id == "imdbRating" { items.sort { $0.rating > $1.rating } }
-        // `-longues-listes` : vingt rangées d'affiches, pour vérifier le retour en haut.
-        if id == "top", type == "movie", extra.isEmpty, ProcessInfo.processInfo.arguments.contains("-longues-listes") {
+        if id == "top", type == "movie", extra.isEmpty, hasLongLists {
             items += (items.count + 1...120).map { n in
                 Title(id: "tt99\(10_000 + n)", name: "Film \(n)", type: type, year: 2026, runtime: "1h40min", rating: "7.0",
                       genres: ["Drama"], cast: [], director: "Claire Lefèvre", description: "Film de démonstration.", releasedDaysAgo: 400)
@@ -201,5 +203,10 @@ nonisolated final class DemoHTTPClient: HTTPClient {
         await library.recordProgress(ref(film), videoID: film.id, position: 3100, duration: 7920, played: 60)
         await library.recordProgress(ref(cartographes), videoID: "\(cartographes.id):2:3", position: 1100, duration: 3120, played: 60)
         for t in [movies[2], movies[5], movies[8], ligne7, cartographes] { await library.addToLibrary(ref(t)) }
+        guard hasLongLists else { return }
+        for (n, t) in movies.dropFirst().enumerated() {
+            await library.recordProgress(ref(t), videoID: t.id, position: 1800, duration: 6000, played: 60,
+                                         now: Date().addingTimeInterval(-3600 * Double(n + 1)))
+        }
     }
 }

@@ -14,6 +14,7 @@ struct ImmersivePage<Header: View, Content: View>: View {
     /// Chaque affiche se signale par `gridFocus`.
     let content: (FocusState<String?>.Binding) -> Content
     @FocusState private var focusedCard: String?
+    @State private var scrolledDown = false
     @State private var climb: Task<Void, Never>?
     /// Titre affiché en grand, mis à jour après une courte pause et une fois sa fiche complète
     /// chargée : un seul fondu, sans état intermédiaire.
@@ -33,6 +34,15 @@ struct ImmersivePage<Header: View, Content: View>: View {
     private var shown: MetaItem? { featured.map { details[$0.id] ?? $0 } }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            let first = GridBackButton.target(ids: ids, focused: focusedCard, columns: Theme.Poster.gridColumns.count,
+                                              scrolledDown: scrolledDown)
+            // Sur toute la page : pendant un défilement rapide, le focus est sur l'index de tvOS.
+            page.onBackCommand(perform: first.map { id in { returnToTop(id, proxy) } })
+        }
+    }
+
+    private var page: some View {
         ZStack(alignment: .topLeading) {
             BillboardBackdrop(meta: shown)
             VStack(alignment: .leading, spacing: 0) {
@@ -43,20 +53,17 @@ struct ImmersivePage<Header: View, Content: View>: View {
                     .frame(height: 266, alignment: .bottomLeading)
                     .padding(.horizontal, Theme.horizontalMargin)
                     .padding(.top, 18)
-                ScrollViewReader { proxy in
-                    let first = GridBackButton.target(ids: ids, focused: focusedCard, columns: Theme.Poster.gridColumns.count)
-                    ScrollView(.vertical) {
-                        content($focusedCard)
-                            .padding(.top, 40)
-                            .padding(.bottom, 120)
-                            .id(Self.topID)
-                    }
-                    // Les rangées qui remontent s'effacent en fondu sous le résumé ; la grille va
-                    // jusqu'au bas de l'écran.
-                    .edgeFade(top: 26, bottom: 56)
-                    .ignoresSafeArea(edges: .bottom)
-                    .onBackCommand(perform: first.map { id in { returnToTop(id, proxy) } })
+                ScrollView(.vertical) {
+                    content($focusedCard)
+                        .padding(.top, 40)
+                        .padding(.bottom, 120)
+                        .id(Self.topID)
                 }
+                .onScrolledDown { scrolledDown = $0 }
+                // Les rangées qui remontent s'effacent en fondu sous le résumé ; la grille va
+                // jusqu'au bas de l'écran.
+                .edgeFade(top: 26, bottom: 56)
+                .ignoresSafeArea(edges: .bottom)
             }
             .padding(.top, 40)
         }
@@ -108,6 +115,11 @@ func climbToTop(scroll: () -> Void, focus: (Int) -> Void, arrived: () -> Bool) a
 }
 
 extension View {
+    /// Signale qu'une page a quitté (ou retrouvé) le haut.
+    func onScrolledDown(_ action: @escaping (Bool) -> Void) -> some View {
+        onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 150 } action: { _, down in action(down) }
+    }
+
     /// Affiche d'une grille : signale le focus à la page, qui peut aussi le lui donner.
     @ViewBuilder func gridFocus(_ focus: FocusState<String?>.Binding?, id: String) -> some View {
         if let focus { focused(focus, equals: id) } else { self }

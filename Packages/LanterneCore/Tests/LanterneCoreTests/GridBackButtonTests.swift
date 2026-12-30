@@ -6,8 +6,8 @@ import Testing
 struct GridBackButtonTests {
     private let ids = (1...40).map { "film\($0)" }
 
-    private func target(from focused: String?, in ids: [String]? = nil) -> String? {
-        GridBackButton.target(ids: ids ?? self.ids, focused: focused, columns: 6)
+    private func target(from focused: String?, in ids: [String]? = nil, scrolledDown: Bool = false) -> String? {
+        GridBackButton.target(ids: ids ?? self.ids, focused: focused, columns: 6, scrolledDown: scrolledDown)
     }
 
     @Test func farDownTheListItGoesToTheFirstPoster() {
@@ -30,9 +30,16 @@ struct GridBackButtonTests {
         #expect(target(from: nil) == nil)
     }
 
+    /// Défilement rapide : tvOS donne le focus à son index, aucune affiche ne l'a.
+    @Test func duringAFastScrollItGoesToTheFirstPoster() {
+        #expect(target(from: nil, scrolledDown: true) == "film1")
+        #expect(target(from: nil, in: [], scrolledDown: true) == nil)
+    }
+
     /// Une affiche retirée de la liste entre-temps ne doit jamais bloquer la sortie.
     @Test func anUnknownPosterNeverTrapsTheUser() {
         #expect(target(from: "autre") == nil)
+        #expect(target(from: "autre", scrolledDown: true) == nil)
         #expect(target(from: "film1", in: []) == nil)
     }
 }

@@ -112,6 +112,7 @@ struct HomeView: View {
     @State private var lastFocusedCard: HomeCard?
     /// Dernière carte choisie dans chaque rangée.
     @State private var lastInRow: [String: HomeCard] = [:]
+    @State private var scrolledDown = false
     @State private var climb: Task<Void, Never>?
     @State private var appearedAt = Date()
     /// « Parce que vous avez regardé… » (TMDB via le NAS).
@@ -124,6 +125,13 @@ struct HomeView: View {
     private var shown: MetaItem? { (featured ?? home.hero).map { home.enriched[$0.id] ?? $0 } }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            // Retour, plus bas que la première rangée : y remonter avant de montrer les onglets.
+            page(proxy).onBackCommand(perform: cardToReturnTo.map { first in { returnToTop(first, proxy) } })
+        }
+    }
+
+    private func page(_ proxy: ScrollViewProxy) -> some View {
         ZStack(alignment: .topLeading) {
             BillboardBackdrop(meta: shown, trailerURL: trailerURL, onTrailerPlaying: { playing in
                 // Fin naturelle : la vidéo s'arrête alors que son adresse est toujours en place
@@ -145,35 +153,32 @@ struct HomeView: View {
                     }
                     .padding(.horizontal, Theme.horizontalMargin)
                     .padding(.bottom, 18)
-                ScrollViewReader { proxy in
-                    ScrollView(.vertical) {
-                        LazyVStack(alignment: .leading, spacing: 0) {
-                            rows
-                        }
-                        // Chaque rangée s'aligne en haut de la zone : position constante, pas de saut.
-                        .scrollTargetLayout()
-                        .padding(.bottom, 60)
+                ScrollView(.vertical) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        rows
                     }
-                    .scrollTargetBehavior(.viewAligned)
-                    // En revenant sur l'onglet : le focus reprend sur la dernière carte choisie.
-                    .defaultFocus($focusedCard, lastFocusedCard)
-                    // Les rangées qui remontent disparaissent en fondu au lieu de passer sous le
-                    // résumé du bandeau (constaté sur l'appareil, build 10).
-                    .edgeFade(top: 24)
-                    .ignoresSafeArea(edges: .bottom)
-                    // Retour, plus bas que la première rangée : y remonter avant de montrer les onglets.
-                    .onBackCommand(perform: cardToReturnTo.map { first in { returnToTop(first, proxy) } })
-                    // La rangée qui prend le focus vient en haut. L'alignement automatique ne suffit
-                    // pas : une rangée d'affiches, plus haute, restait sous l'écran avec le focus
-                    // dessus (captures du 25/12/2026). Second appel : le défilement propre au focus,
-                    // lancé au même moment, peut annuler le premier.
-                    .task(id: focusedCard?.row) {
-                        guard Platform.isTV, let row = focusedCard?.row else { return }
-                        for delay in [0, 450] {
-                            try? await Task.sleep(for: .milliseconds(delay))
-                            guard !Task.isCancelled else { return }
-                            withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo(row, anchor: .top) }
-                        }
+                    // Chaque rangée s'aligne en haut de la zone : position constante, pas de saut.
+                    .scrollTargetLayout()
+                    .padding(.bottom, 60)
+                }
+                .scrollTargetBehavior(.viewAligned)
+                .onScrolledDown { scrolledDown = $0 }
+                // En revenant sur l'onglet : le focus reprend sur la dernière carte choisie.
+                .defaultFocus($focusedCard, lastFocusedCard)
+                // Les rangées qui remontent disparaissent en fondu au lieu de passer sous le
+                // résumé du bandeau (constaté sur l'appareil, build 10).
+                .edgeFade(top: 24)
+                .ignoresSafeArea(edges: .bottom)
+                // La rangée qui prend le focus vient en haut. L'alignement automatique ne suffit
+                // pas : une rangée d'affiches, plus haute, restait sous l'écran avec le focus
+                // dessus (captures du 25/12/2026). Second appel : le défilement propre au focus,
+                // lancé au même moment, peut annuler le premier.
+                .task(id: focusedCard?.row) {
+                    guard Platform.isTV, let row = focusedCard?.row else { return }
+                    for delay in [0, 450] {
+                        try? await Task.sleep(for: .milliseconds(delay))
+                        guard !Task.isCancelled else { return }
+                        withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo(row, anchor: .top) }
                     }
                 }
             }
@@ -250,8 +255,9 @@ struct HomeView: View {
     }
 
     /// Carte à rejoindre avec Retour ; `nil` sur la première rangée : tvOS montre les onglets.
+    /// Pendant un défilement rapide, aucune carte n'a le focus (index de tvOS).
     private var cardToReturnTo: HomeCard? {
-        guard let focusedCard, let firstCard, focusedCard.row != firstCard.row else { return nil }
+        guard let firstCard, focusedCard.map({ $0.row != firstCard.row }) ?? scrolledDown else { return nil }
         return firstCard
     }
 

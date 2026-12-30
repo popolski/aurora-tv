@@ -366,9 +366,10 @@ final class ScreenshotTests: XCTestCase {
 
     /// Accueil : même règle, de rangée en rangée.
     func test11RetourEnHautDeLAccueil() {
-        launch()
+        launch(["-longues-listes"])
         Thread.sleep(forTimeInterval: 5)
         focusContent()
+        press(.left, times: 3)
         let first = focusedLabel()
         press(.down, times: 4, pause: 0.8)
         shot("25-accueil-en-bas", wait: 1)
@@ -376,13 +377,13 @@ final class ScreenshotTests: XCTestCase {
         shot("26-accueil-remonte", wait: 1)
 
         // Première rangée défilée vers la droite : y revenir suffit.
-        press(.right)
-        let second = focusedLabel()
-        press(.down, times: 2, pause: 0.8)
+        var row = [first]
+        for _ in 0..<8 { press(.right); row.append(focusedLabel()) }
+        press(.down, times: 3, pause: 0.8)
         let left = focusedLabel()
         press(.menu, pause: 1.8)
         let label = focusedLabel()
-        let ok = !tabBarHasFocus && label != left && [first, second].contains(label)
+        let ok = !tabBarHasFocus && label != left && row.contains(label)
         note("Retour, accueil, rangée défilée : de « \(left) » à « \(label) » : \(ok ? "OK" : "ÉCHEC")")
         if !ok { problems.append("Retour, accueil, rangée défilée : focus sur « \(label) »") }
 
