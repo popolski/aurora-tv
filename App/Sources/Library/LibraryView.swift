@@ -36,20 +36,23 @@ struct LibraryView: View {
     }
 
     var body: some View {
-        ImmersivePage(candidate: focused ?? items.first?.previewMeta) {
+        ImmersivePage(candidate: focused ?? items.first?.previewMeta, ids: items.map(\.id)) {
             header
-        } content: {
+        } content: { card in
             Group {
                 if items.isEmpty {
                     MessageView(systemImage: "books.vertical", title: emptyTitle, message: emptyMessage)
                 } else {
                     LazyVGrid(columns: Theme.Poster.gridColumns, alignment: .leading, spacing: 60) {
                         ForEach(items) { item in
-                            if section == .continueWatching {
-                                ContinueWatchingCard(item: item) { focused = $0 }
-                            } else {
-                                LibraryPosterCard(item: item) { focused = $0 }
+                            Group {
+                                if section == .continueWatching {
+                                    ContinueWatchingCard(item: item) { focused = $0 }
+                                } else {
+                                    LibraryPosterCard(item: item) { focused = $0 }
+                                }
                             }
+                            .gridFocus(card, id: item.id)
                         }
                     }
                 }

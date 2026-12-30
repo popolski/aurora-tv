@@ -21,8 +21,8 @@ extension View {
         #endif
     }
 
-    /// Bouton Menu / Retour de la télécommande (tvOS).
-    @ViewBuilder func onBackCommand(perform action: @escaping () -> Void) -> some View {
+    /// Bouton Menu / Retour de la télécommande (tvOS). `nil` : tvOS garde son comportement.
+    @ViewBuilder func onBackCommand(perform action: (() -> Void)?) -> some View {
         #if os(tvOS)
         onExitCommand(perform: action)
         #else

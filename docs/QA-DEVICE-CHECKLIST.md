@@ -101,6 +101,7 @@ Pour chaque ligne, comparer « Annoncé » et « Détecté » dans Informations.
 | H5 | Réglages › Addons et › Accueil : flèches monter/descendre et retrait accessibles à droite de chaque ligne | |
 | H6 | Réglages : saisie d'une adresse au clavier (Bandes-annonces, Addons) | |
 | H7 | Lecteur : panneau des pistes, piste active cochée, retour par Menu | |
+| H8 | Films, dix rangées plus bas : Retour remonte à la première affiche, un second appui montre les onglets | |
 
 ## F. Stabilité
 

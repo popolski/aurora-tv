@@ -333,4 +333,41 @@ final class ScreenshotTests: XCTestCase {
         check("départ ignoré par la source", left: 3100, now: position())
         finish()
     }
+
+    // MARK: Bouton Retour dans une longue liste
+
+    /// Films : Retour remonte à la première affiche, puis montre les onglets.
+    func test10RetourEnHautDeLaListe() {
+        launch(["-longues-listes"])
+        goToTab("Films")
+        focusContent()
+        let first = "La Dernière Aurore"
+        XCTAssertTrue(focusRow(first, going: .down), "première affiche introuvable (focus : \(focusedLabel()))")
+
+        press(.down, pause: 1)
+        returnToTop(from: "deuxième rangée", first: first)
+
+        press(.right, times: 2)
+        press(.down, times: 14, pause: 0.35)
+        shot("23-liste-en-bas", wait: 1)
+        returnToTop(from: "quinzième rangée", first: first)
+        shot("24-liste-remontee", wait: 1)
+
+        remote.press(.down, forDuration: 3)
+        returnToTop(from: "défilement rapide", first: first)
+
+        press(.menu, pause: 1.5)
+        note("Retour, première rangée : \(tabBarHasFocus ? "onglets affichés" : "ÉCHEC (focus « \(focusedLabel()) »)")")
+        if !tabBarHasFocus { problems.append("Retour, première rangée : les onglets n'ont pas le focus") }
+        finish()
+    }
+
+    private func returnToTop(from place: String, first: String) {
+        let left = focusedLabel()
+        press(.menu, pause: 1.8)
+        let label = focusedLabel()
+        let ok = !left.hasPrefix(first) && label.hasPrefix(first) && !tabBarHasFocus
+        note("Retour, \(place) : de « \(left) » à « \(label) » : \(ok ? "OK" : "ÉCHEC")")
+        if !ok { problems.append("Retour, \(place) : focus sur « \(label) »") }
+    }
 }

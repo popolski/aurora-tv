@@ -131,6 +131,13 @@ nonisolated final class DemoHTTPClient: HTTPClient {
             items = items.filter { $0.genres.contains(genre) }
         }
         if id == "imdbRating" { items.sort { $0.rating > $1.rating } }
+        // `-longues-listes` : vingt rangées d'affiches, pour vérifier le retour en haut.
+        if id == "top", type == "movie", extra.isEmpty, ProcessInfo.processInfo.arguments.contains("-longues-listes") {
+            items += (items.count + 1...120).map { n in
+                Title(id: "tt99\(10_000 + n)", name: "Film \(n)", type: type, year: 2026, runtime: "1h40min", rating: "7.0",
+                      genres: ["Drama"], cast: [], director: "Claire Lefèvre", description: "Film de démonstration.", releasedDaysAgo: 400)
+            }
+        }
         return #"{"metas":[\#(items.map { metaJSON($0, full: false) }.joined(separator: ","))]}"#
     }
 

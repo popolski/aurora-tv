@@ -133,6 +133,8 @@ d'annuler (Menu) ou de **choisir la source** soi-même.
 - Étiquette **Playlist** : titre sans fiche IMDb (spectacle, émission, sortie très récente), que les
   addons ne peuvent pas chercher. Il se lit depuis votre abonnement, par le NAS, qui doit être
   allumé et joignable. Sa progression reste dans Aurora, sans aller sur votre compte Stremio.
+- **Retour** plus bas que la première rangée : remonte à la première affiche. Un second appui montre
+  les onglets. Même chose dans Ma liste.
 - **Fond immersif** : l'image du titre sélectionné remplit l'écran (fondu enchaîné), avec au-dessus
   de la grille son logo, ses informations (note IMDb, année, genres, durée) et son résumé.
   Grille de 6 affiches par ligne ; tant que rien n'est sélectionné, le premier titre est mis en avant.

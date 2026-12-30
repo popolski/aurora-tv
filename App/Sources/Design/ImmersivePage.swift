@@ -2,23 +2,33 @@ import SwiftUI
 import LanterneCore
 
 /// Page à fond immersif (Films, Séries, Ma liste) : l'image du titre qui a le focus remplit
-/// l'écran, son résumé au-dessus d'une grille qui s'efface en fondu.
+/// l'écran, son résumé au-dessus d'une grille qui s'efface en fondu. Retour, plus bas que la
+/// première rangée, remonte en haut de la liste avant de montrer les onglets.
 struct ImmersivePage<Header: View, Content: View>: View {
     @Environment(AppModel.self) private var app
     /// Titre à mettre en avant : celui qui a le focus, sinon le premier de la liste.
     let candidate: MetaItem?
+    /// Affiches de la grille, dans l'ordre.
+    let ids: [String]
     let header: Header
-    let content: Content
+    /// Chaque affiche se signale par `gridFocus`.
+    let content: (FocusState<String?>.Binding) -> Content
+    @FocusState private var focusedCard: String?
+    @State private var climb: Task<Void, Never>?
     /// Titre affiché en grand, mis à jour après une courte pause et une fois sa fiche complète
     /// chargée : un seul fondu, sans état intermédiaire.
     @State private var featured: MetaItem?
     @State private var details: [String: MetaItem] = [:]
 
-    init(candidate: MetaItem?, @ViewBuilder header: () -> Header, @ViewBuilder content: () -> Content) {
+    init(candidate: MetaItem?, ids: [String], @ViewBuilder header: () -> Header,
+         @ViewBuilder content: @escaping (FocusState<String?>.Binding) -> Content) {
         self.candidate = candidate
+        self.ids = ids
         self.header = header()
-        self.content = content()
+        self.content = content
     }
+
+    private static var topID: String { "immersive.top" }
 
     private var shown: MetaItem? { featured.map { details[$0.id] ?? $0 } }
 
@@ -33,15 +43,20 @@ struct ImmersivePage<Header: View, Content: View>: View {
                     .frame(height: 266, alignment: .bottomLeading)
                     .padding(.horizontal, Theme.horizontalMargin)
                     .padding(.top, 18)
-                ScrollView(.vertical) {
-                    content
-                        .padding(.top, 40)
-                        .padding(.bottom, 120)
+                ScrollViewReader { proxy in
+                    let first = GridBackButton.target(ids: ids, focused: focusedCard, columns: Theme.Poster.gridColumns.count)
+                    ScrollView(.vertical) {
+                        content($focusedCard)
+                            .padding(.top, 40)
+                            .padding(.bottom, 120)
+                            .id(Self.topID)
+                    }
+                    // Les rangées qui remontent s'effacent en fondu sous le résumé ; la grille va
+                    // jusqu'au bas de l'écran.
+                    .edgeFade(top: 26, bottom: 56)
+                    .ignoresSafeArea(edges: .bottom)
+                    .onBackCommand(perform: first.map { id in { returnToTop(id, proxy) } })
                 }
-                // Les rangées qui remontent s'effacent en fondu sous le résumé ; la grille va
-                // jusqu'au bas de l'écran.
-                .edgeFade(top: 26, bottom: 56)
-                .ignoresSafeArea(edges: .bottom)
             }
             .padding(.top, 40)
         }
@@ -66,6 +81,30 @@ struct ImmersivePage<Header: View, Content: View>: View {
                 details[meta.id] = sheet
             }
         }
+        .onDisappear { climb?.cancel() }
+    }
+
+    /// La grille est paresseuse : la première affiche n'existe qu'une fois le défilement arrivé en
+    /// haut. Le focus lui est donc donné ensuite, avec un nouvel essai si tvOS l'a placé ailleurs.
+    private func returnToTop(_ first: String, _ proxy: ScrollViewProxy) {
+        climb?.cancel()
+        climb = Task {
+            for delay in [350, 250, 250] {
+                withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(Self.topID, anchor: .top) }
+                try? await Task.sleep(for: .milliseconds(delay))
+                guard !Task.isCancelled else { return }
+                focusedCard = first
+                try? await Task.sleep(for: .milliseconds(80))
+                guard !Task.isCancelled, focusedCard != first else { return }
+            }
+        }
+    }
+}
+
+extension View {
+    /// Affiche d'une grille : signale le focus à la page, qui peut aussi le lui donner.
+    @ViewBuilder func gridFocus(_ focus: FocusState<String?>.Binding?, id: String) -> some View {
+        if let focus { focused(focus, equals: id) } else { self }
     }
 }
 

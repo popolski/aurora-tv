@@ -79,20 +79,21 @@ struct DiscoverView: View {
     }
 
     /// Titre à mettre en avant : celui qui a le focus, sinon le premier de la liste.
-    private var candidate: MetaItem? {
-        if let focused { return focused }
-        if kind == .recent { return app.visibleTitles(recentTitles.titles).first }
-        return row.flatMap { app.visibleTitles($0.items).first }
+    private var candidate: MetaItem? { focused ?? titles.first }
+
+    /// Titres de la grille affichée.
+    private var titles: [MetaItem] {
+        app.visibleTitles(kind == .recent ? recentTitles.titles : row?.items ?? [])
     }
 
     var body: some View {
-        ImmersivePage(candidate: candidate) {
+        ImmersivePage(candidate: candidate, ids: titles.map(\.id)) {
             header
-        } content: {
+        } content: { card in
             if kind == .recent {
-                recentGrid
+                recentGrid(card)
             } else if let row {
-                CatalogGrid(row: row) { meta in focused = meta }
+                CatalogGrid(row: row, focus: card) { meta in focused = meta }
             } else if app.isBootstrapped {
                 MessageView(systemImage: "square.grid.2x2", title: "Aucun catalogue à explorer",
                             message: "Le catalogue Cinemeta n'est pas disponible. Vérifiez vos addons dans Réglages.")
@@ -150,13 +151,14 @@ struct DiscoverView: View {
 
     /// « Ajoutés dernièrement » : titres de la liste M3U que les addons proposent, dans l'ordre
     /// de la liste, affichés à mesure que les addons répondent.
-    @ViewBuilder private var recentGrid: some View {
-        let titles = app.visibleTitles(recentTitles.titles)
+    @ViewBuilder private func recentGrid(_ card: FocusState<String?>.Binding) -> some View {
+        let titles = titles
         VStack(alignment: .leading, spacing: 40) {
             if !titles.isEmpty {
                 LazyVGrid(columns: Theme.Poster.gridColumns, alignment: .leading, spacing: 60) {
                     ForEach(titles) { meta in
                         MetaPosterLink(meta: meta, onFocus: { focused = $0 })
+                            .gridFocus(card, id: meta.id)
                             .onAppear {
                                 if titles.suffix(12).contains(where: { $0.id == meta.id }) { recentTitles.loadMore(app: app) }
                             }
@@ -222,6 +224,7 @@ struct DiscoverView: View {
 struct CatalogGrid: View {
     @Environment(AppModel.self) private var model
     let row: CatalogRowModel
+    var focus: FocusState<String?>.Binding?
     var onFocus: ((MetaItem) -> Void)?
 
     var body: some View {
@@ -239,6 +242,7 @@ struct CatalogGrid: View {
                 LazyVGrid(columns: Theme.Poster.gridColumns, alignment: .leading, spacing: 60) {
                     ForEach(model.visibleTitles(row.items)) { meta in
                         MetaPosterLink(meta: meta, onFocus: onFocus)
+                            .gridFocus(focus, id: meta.id)
                             .onAppear {
                                 if let index = row.items.firstIndex(where: { $0.id == meta.id }), index >= row.items.count - 12 {
                                     row.loadNextPage()

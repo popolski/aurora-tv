@@ -1,0 +1,38 @@
+import Testing
+@testable import LanterneCore
+
+/// Bouton Retour dans une grille d'affiches (Films, Séries, Ma liste).
+@Suite("Retour en haut de la liste")
+struct GridBackButtonTests {
+    private let ids = (1...40).map { "film\($0)" }
+
+    private func target(from focused: String?, in ids: [String]? = nil) -> String? {
+        GridBackButton.target(ids: ids ?? self.ids, focused: focused, columns: 6)
+    }
+
+    @Test func farDownTheListItGoesToTheFirstPoster() {
+        #expect(target(from: "film40") == "film1")
+        #expect(target(from: "film20") == "film1")
+    }
+
+    @Test func theSecondRowAlreadyCounts() {
+        #expect(target(from: "film7") == "film1")
+    }
+
+    /// Déjà en haut : tvOS garde la main et montre les onglets.
+    @Test func onTheFirstRowTheSystemShowsTheTabs() {
+        #expect(target(from: "film1") == nil)
+        #expect(target(from: "film6") == nil)
+    }
+
+    /// Focus sur le sélecteur ou le menu des genres, au-dessus de la grille.
+    @Test func outsideTheGridTheSystemShowsTheTabs() {
+        #expect(target(from: nil) == nil)
+    }
+
+    /// Une affiche retirée de la liste entre-temps ne doit jamais bloquer la sortie.
+    @Test func anUnknownPosterNeverTrapsTheUser() {
+        #expect(target(from: "autre") == nil)
+        #expect(target(from: "film1", in: []) == nil)
+    }
+}
