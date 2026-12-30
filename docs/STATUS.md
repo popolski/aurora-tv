@@ -31,7 +31,7 @@ Dernière mise à jour : 26 décembre 2026, build 117.
 | Bouton Menu du lecteur (panneau, puis bandeau, puis film) | ✅ | ✅ build 115 | ✅ règles ; défaut reproduit puis corrigé dans le simulateur (le geste retour de tvOS fermait le film quand rien n'avait le focus) | ⏳ les corrections des builds 103, 104 et 106 ne traitaient pas la cause |
 | Sous-titres en image (PGS, DVB, DVD) à leur place | ✅ | ✅ build 115 | ✅ calcul de la position ; rendu contrôlé sur capture | ⏳ invisibles avant le build 115 |
 | Reprise exacte : autre source, nouvel essai après une coupure, source qui ignore la position, un épisode laissé pour un autre | ✅ | ✅ build 117 | ✅ règles (26 tests) ; quatre parcours réussis dans le simulateur avec un moteur factice | ⏳ |
-| Retour en haut de la liste (Films, Séries, Ma liste) avant les onglets | ✅ | ⏳ | ✅ règle ; ⏳ parcours dans le simulateur | ⏳ |
+| Retour en haut de la page (accueil, Films, Séries, Ma liste) avant les onglets | ✅ | ⏳ | ✅ règle ; ⏳ parcours dans le simulateur | ⏳ |
 | Source de secours automatique (deux essais au plus) | ✅ | ✅ (build 106) | ✅ choix de la source | ⏳ |
 | Liens hors cache classés après les liens prêts | ✅ | ✅ (build 106) | ✅ | ⏳ |
 | « Ajoutés dernièrement » (serveur Xtream ou liste M3U, par le NAS) | ✅ | ✅ (build 107) | ✅ serveur, liste, TMDB et pannes simulés | ✅ (build 107, 60 films et 60 séries reconnus) |

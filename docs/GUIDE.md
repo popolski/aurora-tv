@@ -95,6 +95,7 @@ Détails techniques : [DEPLOYMENT.md](DEPLOYMENT.md).
   - **Films ajoutés dernièrement** et **Séries ajoutées dernièrement**, si votre liste M3U est
     configurée sur le NAS : seulement ce que vos addons proposent (voir la section 4) ;
   - puis les catalogues de vos addons (réglables dans Réglages › Accueil).
+- **Retour** plus bas que la première rangée : y remonte. Un second appui montre les onglets.
 - Les trois premières rangées sont en format paysage ; les ajouts récents et les catalogues sont en
   affiches. L'affiche qui a le focus grandit, avec un halo de sa couleur.
 - **Pastilles** sur les cartes : « Nouvel épisode », « Playlist », et un pop-corn pour un film

@@ -110,6 +110,9 @@ struct HomeView: View {
     /// Carte qui a le focus, et la dernière, pour la retrouver en revenant sur l'onglet.
     @FocusState private var focusedCard: HomeCard?
     @State private var lastFocusedCard: HomeCard?
+    /// Dernière carte choisie dans chaque rangée.
+    @State private var lastInRow: [String: HomeCard] = [:]
+    @State private var climb: Task<Void, Never>?
     @State private var appearedAt = Date()
     /// « Parce que vous avez regardé… » (TMDB via le NAS).
     @State private var because: [DiscoveryItem] = []
@@ -158,6 +161,8 @@ struct HomeView: View {
                     // résumé du bandeau (constaté sur l'appareil, build 10).
                     .edgeFade(top: 24)
                     .ignoresSafeArea(edges: .bottom)
+                    // Retour, plus bas que la première rangée : y remonter avant de montrer les onglets.
+                    .onBackCommand(perform: cardToReturnTo.map { first in { returnToTop(first, proxy) } })
                     // La rangée qui prend le focus vient en haut. L'alignement automatique ne suffit
                     // pas : une rangée d'affiches, plus haute, restait sous l'écran avec le focus
                     // dessus (captures du 25/12/2026). Second appel : le défilement propre au focus,
@@ -174,7 +179,11 @@ struct HomeView: View {
             }
         }
         .onAppear { appearedAt = Date(); configure(); prefetch() }
-        .onChange(of: focusedCard) { _, card in if let card { lastFocusedCard = card } }
+        .onChange(of: focusedCard) { _, card in
+            guard let card else { return }
+            lastFocusedCard = card
+            lastInRow[card.row] = card
+        }
         .onChange(of: model.addons) { _, _ in configure(); prefetch() }
         .onChange(of: model.settings) { _, _ in configure() }
         .onChange(of: model.libraryRevision) { _, _ in prefetch() }
@@ -222,7 +231,39 @@ struct HomeView: View {
         .task(id: trailerPrefetchKey) { prefetchTrailers() }
         .task(id: "\(becauseSeed?.id ?? "")|\(model.settings.trailers.serverURL)") { await loadBecause() }
         .task(id: "\(model.isBootstrapped)|\(model.settings.trailers.serverURL)|\(model.installedAddons.count)") { await loadRecent() }
-        .onDisappear { trailerURL = nil }
+        .onDisappear { trailerURL = nil; climb?.cancel() }
+    }
+
+    /// Première carte de la page (même ordre que `rows`).
+    private var firstCard: HomeCard? {
+        if let item = model.continueWatching.first { return HomeCard(row: "cw", item: item.id) }
+        if let entry = thisWeek.first { return HomeCard(row: "week", item: entry.id) }
+        if let item = model.libraryItems.first { return HomeCard(row: "list", item: item.id) }
+        for (list, key) in [(recentMovies, "recent-films"), (recentSeries, "recent-series")] {
+            if let meta = model.visibleTitles(list.titles).first { return HomeCard(row: key, item: meta.id) }
+        }
+        if let item = becauseItems.first { return HomeCard(row: "because", item: item.id) }
+        for row in home.rows {
+            if let meta = model.visibleTitles(row.items).first { return HomeCard(row: row.id, item: meta.id) }
+        }
+        return nil
+    }
+
+    /// Carte à rejoindre avec Retour ; `nil` sur la première rangée : tvOS montre les onglets.
+    private var cardToReturnTo: HomeCard? {
+        guard let focusedCard, let firstCard, focusedCard.row != firstCard.row else { return nil }
+        return firstCard
+    }
+
+    private func returnToTop(_ first: HomeCard, _ proxy: ScrollViewProxy) {
+        climb?.cancel()
+        climb = Task {
+            await climbToTop(scroll: { proxy.scrollTo(first.row, anchor: .top) }, focus: { attempt in
+                // Rangée restée défilée vers la droite : sa première carte n'existe pas, la dernière
+                // choisie oui.
+                focusedCard = attempt == 1 ? lastInRow[first.row] ?? first : first
+            }, arrived: { focusedCard?.row == first.row })
+        }
     }
 
     @ViewBuilder private var rows: some View {

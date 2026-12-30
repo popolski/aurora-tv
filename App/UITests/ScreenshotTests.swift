@@ -342,7 +342,9 @@ final class ScreenshotTests: XCTestCase {
         goToTab("Films")
         focusContent()
         let first = "La Dernière Aurore"
-        XCTAssertTrue(focusRow(first, going: .down), "première affiche introuvable (focus : \(focusedLabel()))")
+        // Du sélecteur à la première rangée (troisième colonne), puis jusqu'à la première affiche.
+        press(.down)
+        XCTAssertTrue(focusRow(first, going: .left), "première affiche introuvable (focus : \(focusedLabel()))")
 
         press(.down, pause: 1)
         returnToTop(from: "deuxième rangée", first: first)
@@ -359,6 +361,34 @@ final class ScreenshotTests: XCTestCase {
         press(.menu, pause: 1.5)
         note("Retour, première rangée : \(tabBarHasFocus ? "onglets affichés" : "ÉCHEC (focus « \(focusedLabel()) »)")")
         if !tabBarHasFocus { problems.append("Retour, première rangée : les onglets n'ont pas le focus") }
+        finish()
+    }
+
+    /// Accueil : même règle, de rangée en rangée.
+    func test11RetourEnHautDeLAccueil() {
+        launch()
+        Thread.sleep(forTimeInterval: 5)
+        focusContent()
+        let first = focusedLabel()
+        press(.down, times: 4, pause: 0.8)
+        shot("25-accueil-en-bas", wait: 1)
+        returnToTop(from: "accueil, cinquième rangée", first: first)
+        shot("26-accueil-remonte", wait: 1)
+
+        // Première rangée défilée vers la droite : y revenir suffit.
+        press(.right)
+        let second = focusedLabel()
+        press(.down, times: 2, pause: 0.8)
+        let left = focusedLabel()
+        press(.menu, pause: 1.8)
+        let label = focusedLabel()
+        let ok = !tabBarHasFocus && label != left && [first, second].contains(label)
+        note("Retour, accueil, rangée défilée : de « \(left) » à « \(label) » : \(ok ? "OK" : "ÉCHEC")")
+        if !ok { problems.append("Retour, accueil, rangée défilée : focus sur « \(label) »") }
+
+        press(.menu, pause: 1.5)
+        note("Retour, accueil, première rangée : \(tabBarHasFocus ? "onglets affichés" : "ÉCHEC (focus « \(focusedLabel()) »)")")
+        if !tabBarHasFocus { problems.append("Retour, accueil, première rangée : les onglets n'ont pas le focus") }
         finish()
     }
 

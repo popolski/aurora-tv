@@ -84,20 +84,26 @@ struct ImmersivePage<Header: View, Content: View>: View {
         .onDisappear { climb?.cancel() }
     }
 
-    /// La grille est paresseuse : la première affiche n'existe qu'une fois le défilement arrivé en
-    /// haut. Le focus lui est donc donné ensuite, avec un nouvel essai si tvOS l'a placé ailleurs.
     private func returnToTop(_ first: String, _ proxy: ScrollViewProxy) {
         climb?.cancel()
         climb = Task {
-            for delay in [350, 250, 250] {
-                withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(Self.topID, anchor: .top) }
-                try? await Task.sleep(for: .milliseconds(delay))
-                guard !Task.isCancelled else { return }
-                focusedCard = first
-                try? await Task.sleep(for: .milliseconds(80))
-                guard !Task.isCancelled, focusedCard != first else { return }
-            }
+            await climbToTop(scroll: { proxy.scrollTo(Self.topID, anchor: .top) }, focus: { _ in focusedCard = first },
+                             arrived: { focusedCard == first })
         }
+    }
+}
+
+/// Bouton Retour : défilement jusqu'en haut, puis focus sur la première carte. Les listes sont
+/// paresseuses : cette carte n'existe qu'une fois le défilement arrivé. Le focus lui est donc donné
+/// ensuite, avec de nouveaux essais (numérotés) si tvOS l'a placé ailleurs.
+func climbToTop(scroll: () -> Void, focus: (Int) -> Void, arrived: () -> Bool) async {
+    for (attempt, delay) in [350, 250, 250].enumerated() {
+        withAnimation(.easeInOut(duration: 0.3)) { scroll() }
+        try? await Task.sleep(for: .milliseconds(delay))
+        guard !Task.isCancelled else { return }
+        focus(attempt)
+        try? await Task.sleep(for: .milliseconds(80))
+        if Task.isCancelled || arrived() { return }
     }
 }
 
